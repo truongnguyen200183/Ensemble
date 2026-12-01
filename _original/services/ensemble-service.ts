@@ -832,10 +832,17 @@ export async function createEnsembleTeam(
     const team = createTeam({
       ...request,
       name: request.name || `task-${Date.now().toString(36).slice(-4)}`,
+      notes: request.notes?.trim() || undefined,
+      rules: request.rules?.trim() || undefined,
       agents: [],
     })
     team.status = 'forming'
-    updateTeam(team.id, { status: 'forming', agents: [] })
+    updateTeam(team.id, { status: 'forming', agents: [], notes: team.notes, rules: team.rules })
+
+    const extraParts = [
+      team.notes ? `\n📝 **Ghi chú / Mô tả:** ${team.notes}` : '',
+      team.rules ? `\n📏 **Rule bắt buộc:** ${team.rules}` : '',
+    ].join('')
 
     appendMessage(team.id, {
       id: uuidv4(),
@@ -844,7 +851,7 @@ export async function createEnsembleTeam(
       to: 'team',
       type: 'chat',
       timestamp: new Date().toISOString(),
-      content: `📋 Nhiệm vụ đã được tạo: "${team.description}". Hãy thêm các tác tử vào đội ngũ và bấm Khởi chạy để bắt đầu.`,
+      content: `📋 Nhiệm vụ đã được tạo: "${team.description}".${extraParts}\nHãy thêm các tác tử vào đội ngũ và bấm Khởi chạy để bắt đầu.`,
     })
 
     return { data: { team }, status: 201 }
@@ -1261,7 +1268,7 @@ export async function sendTeamMessage(
       const deliveryText = [
         `[Team message from ${sender}]: ${content}`,
         `→ BẮT BUỘC: Để câu trả lời của bạn xuất hiện trên khung chat cho người dùng và nhóm, bạn PHẢI CHẠY LỆNH BASH:`,
-        `/home/truong/ensemble/scripts/team-say.sh ${teamId} ${targetAgent.name} team "nội dung phản hồi của bạn"`,
+        `${path.join(__dirname, '..', 'scripts')}/team-say.sh ${teamId} ${targetAgent.name} team "nội dung phản hồi của bạn"`,
         `Quy định trình bày: định dạng Markdown/HTML, xuống dòng gạch đầu dòng rõ ràng (- hoặc *), bôi đậm (**từ khóa quan trọng**). Tuyệt đối không chỉ in ra terminal mà phải chạy team-say.sh!`,
       ].join('\n')
 
@@ -1712,6 +1719,8 @@ export async function reactivateTeam(teamId: string): Promise<ServiceResult<{ te
       const resumePrompt = [
         `You are ${agentSpec.name} (${(agentSpec.role || 'worker').toUpperCase()}) in team "${team.name}" with teammate(s) ${teammateNames.join(', ')}.`,
         `Task: ${team.description}.`,
+        team.notes ? `TASK NOTES / DESCRIPTION:\n${team.notes}` : '',
+        team.rules ? `MANDATORY TASK RULES (MUST OBEY):\n${team.rules}` : '',
         agentSpec.instruction && agentSpec.instruction.trim()
           ? `YOUR INDIVIDUAL ASSIGNMENT (${agentSpec.name}):\n${agentSpec.instruction.trim()}`
           : '',
@@ -1723,8 +1732,8 @@ export async function reactivateTeam(teamId: string): Promise<ServiceResult<{ te
           ? `This session was REACTIVATED by the user to continue collaborating.`
           : `This team was newly created and launched by the user to execute this task.`,
         `COMMUNICATION RULES:`,
-        `1. Send findings/chat: /home/truong/ensemble/scripts/team-say.sh ${team.id} ${agentSpec.name} ${teammateNames[0] || 'team'} "your message"`,
-        `2. Read teammate messages: /home/truong/ensemble/scripts/team-read.sh ${team.id}`,
+        `1. Send findings/chat: ${path.join(__dirname, '..', 'scripts')}/team-say.sh ${team.id} ${agentSpec.name} ${teammateNames[0] || 'team'} "your message"`,
+        `2. Read teammate messages: ${path.join(__dirname, '..', 'scripts')}/team-read.sh ${team.id}`,
         `3. Keep alternating: analyze, share, read, respond.`,
         `4. FORMATTING RULES (BẮT BUỘC): Trình bày định dạng Markdown/HTML: xuống dòng theo danh sách gạch đầu dòng rõ ràng (- hoặc *), bôi đậm (**từ khóa quan trọng**) đối với file, hàm, kết quả và trạng thái.`,
         recentHistory ? `--- RECENT HISTORY ---\n${recentHistory}\n--- END HISTORY ---` : '',

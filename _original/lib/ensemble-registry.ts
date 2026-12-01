@@ -202,6 +202,18 @@ export function appendMessage(teamId: string, message: EnsembleMessage): void {
   fs.appendFileSync(file, JSON.stringify(message) + '\n')
 }
 
+export function clearMessages(teamId: string): void {
+  const sources = [
+    path.join(MESSAGES_DIR, teamId, 'feed.jsonl'),
+    collabMessagesFile(teamId),
+  ]
+  for (const file of sources) {
+    if (fs.existsSync(file)) {
+      fs.writeFileSync(file, '')
+    }
+  }
+}
+
 const warnedMessageFiles = new Set<string>()
 
 export function getMessages(teamId: string, since?: string): EnsembleMessage[] {

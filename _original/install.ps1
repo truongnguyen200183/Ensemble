@@ -290,6 +290,233 @@ chmod +x ../run.sh 2>/dev/null || true
 Write-Success "Mã nguồn và NPM dependencies trong WSL đã sẵn sàng."
 
 # ------------------------------------------------------------------------------
+# 4b. Tùy chọn cấu hình Mô hình Cục bộ Ollama (Aider CLI)
+# ------------------------------------------------------------------------------
+$ollamaConfig = $config.ollama
+$defaultOllamaApi = if ($ollamaConfig -and $ollamaConfig.api_base) { $ollamaConfig.api_base } else { "http://192.168.86.23:11434" }
+$defaultOllamaModel = if ($ollamaConfig -and $ollamaConfig.model) { $ollamaConfig.model } else { "gemma4:12b" }
+
+$installOllama = $false
+if ($ollamaConfig -and $ollamaConfig.enabled -eq $true) {
+    $installOllama = $true
+} elseif ($ollamaConfig -and $ollamaConfig.prompt_during_install -ne $false) {
+    Write-Host ""
+    Write-Host ">> Bạn có muốn cấu hình kết nối Mô hình cục bộ Ollama (Mạng nội bộ / Local) không? (y/N): " -NoNewline -ForegroundColor Yellow
+    $ansOllama = Read-Host
+    if ($ansOllama -eq "Y" -or $ansOllama -eq "y") {
+        $installOllama = $true
+    }
+}
+
+if ($installOllama) {
+    Write-Host "   Nhập URL máy chủ Ollama [Mặc định: $defaultOllamaApi]: " -NoNewline -ForegroundColor Cyan
+    $userApi = Read-Host
+    if ($userApi -and $userApi.Trim()) { $defaultOllamaApi = $userApi.Trim() }
+
+    Write-Host "   Nhập tên Model Ollama [Mặc định: $defaultOllamaModel]: " -NoNewline -ForegroundColor Cyan
+    $userModel = Read-Host
+    if ($userModel -and $userModel.Trim()) { $defaultOllamaModel = $userModel.Trim() }
+
+    Write-Info "Đang kiểm tra kết nối tới máy chủ Ollama ($defaultOllamaApi)..."
+    $checkConn = (& wsl -d $wslDistroFound -e bash -c "curl -s --connect-timeout 3 $defaultOllamaApi/api/tags 2>/dev/null || true").Trim()
+    if ($checkConn) {
+        Write-Success "Kết nối Ollama thành công!"
+    } else {
+        Write-Warn "Chưa kết nối được tới $defaultOllamaApi (máy chủ tắt hoặc máy tính này không cùng mạng LAN)."
+        Write-Info "Hệ thống vẫn sẽ chuẩn bị sẵn Aider CLI để bạn có thể kết nối bất kỳ lúc nào."
+    }
+
+    Write-Info "Đang cài đặt / cập nhật Aider CLI cho Ollama trong WSL..."
+    $ollamaSetup = @"
+if ! command -v uv >/dev/null 2>&1; then
+    curl -LsSf https://astral.sh/uv/install.sh | sh
+fi
+export PATH="\$HOME/.local/bin:\$PATH"
+if ! command -v aider >/dev/null 2>&1; then
+    uv tool install --python 3.12 aider-chat
+fi
+[ -f \$HOME/.local/bin/aider ] && sudo ln -sf \$HOME/.local/bin/aider /usr/local/bin/aider
+
+cat << 'AIDEREOF' > /tmp/aider-smart.sh
+#!/usr/bin/env bash
+# Runner for Aider connected to local Ollama (gemma4:12b / qwen3-coder:30b)
+# Hard context cap: 16384 tokens (num_ctx: 16384, max-chat-history-tokens: 12288)
+export OLLAMA_API_BASE="${defaultOllamaApi}"
+export OPENAI_API_BASE="${defaultOllamaApi}/v1"
+export OPENAI_API_KEY="ollama"
+MODEL="ollama/${defaultOllamaModel}"
+ARGS=()
+SKIP_NEXT=0
+for ((i=1; i<=\$#; i++)); do
+  if [ \$SKIP_NEXT -eq 1 ]; then SKIP_NEXT=0; continue; fi
+  ARG="\${!i}"
+  if [ "\$ARG" == "--model" ]; then
+    next_i=\$((i+1))
+    M="\${!next_i}"
+    if [[ "\$M" == "ollama-gemma" || "\$M" == "gemma4:12b" ]]; then
+      MODEL="ollama/gemma4:12b"
+    elif [[ "\$M" == "ollama-qwen" || "\$M" == "qwen3-coder:30b" || "\$M" == "qwen3-coder" ]]; then
+      MODEL="ollama/qwen3-coder:30b"
+    elif [[ "\$M" != ollama/* && "\$M" != openai/* ]]; then
+      MODEL="ollama/\$M"
+    else
+      MODEL="\$M"
+    fi
+    SKIP_NEXT=1
+  elif [ "\$ARG" == "--effort" ]; then
+    SKIP_NEXT=1
+  elif [[ "\$ARG" == --effort=* ]]; then
+    continue
+  else
+    ARGS+=("\$ARG")
+  fi
+done
+
+EXTRA_FLAGS=()
+for s in "\$(pwd)/.aider.model.settings.yml" "\$HOME/ensemble/.aider.model.settings.yml" "\$HOME/.aider.model.settings.yml"; do
+  if [ -f "\$s" ]; then
+    EXTRA_FLAGS+=("--model-settings-file" "\$s")
+    break
+  fi
+done
+for m in "\$(pwd)/.aider.model.metadata.json" "\$HOME/ensemble/.aider.model.metadata.json" "\$HOME/.aider.model.metadata.json"; do
+  if [ -f "\$m" ]; then
+    EXTRA_FLAGS+=("--model-metadata-file" "\$m")
+    break
+  fi
+done
+
+AIDER_BIN="\$(command -v aider || echo "\$HOME/.local/bin/aider")"
+exec "\$AIDER_BIN" --model "\$MODEL" --max-chat-history-tokens 12288 --no-check-model-accepts-settings "\${EXTRA_FLAGS[@]}" --yes-always --no-auto-commits --no-analytics --dark-mode "\${ARGS[@]}"
+AIDEREOF
+
+sudo mv /tmp/aider-smart.sh /usr/local/bin/aider-smart
+sudo chmod +x /usr/local/bin/aider-smart
+
+# Cấu hình giới hạn Model Context Window 16384 (tránh tràn RAM GPU / RAM máy chủ)
+cat << 'SETTINGSEOF' > /tmp/aider-settings.yml
+- name: ollama/gemma4:12b
+  edit_format: diff
+  weak_model_name: ollama/gemma4:12b
+  use_repo_map: true
+  extra_params:
+    num_ctx: 16384
+
+- name: ollama/qwen3-coder:30b
+  edit_format: diff
+  weak_model_name: ollama/qwen3-coder:30b
+  use_repo_map: true
+  extra_params:
+    num_ctx: 16384
+
+- name: gemma4:12b
+  edit_format: diff
+  weak_model_name: gemma4:12b
+  use_repo_map: true
+  extra_params:
+    num_ctx: 16384
+
+- name: qwen3-coder:30b
+  edit_format: diff
+  weak_model_name: qwen3-coder:30b
+  use_repo_map: true
+  extra_params:
+    num_ctx: 16384
+SETTINGSEOF
+
+cat << 'METAEof' > /tmp/aider-metadata.json
+{
+  "ollama/gemma4:12b": {
+    "max_tokens": 4096,
+    "max_input_tokens": 16384,
+    "max_output_tokens": 4096,
+    "input_cost_per_token": 0.0,
+    "output_cost_per_token": 0.0,
+    "litellm_provider": "ollama",
+    "mode": "chat"
+  },
+  "ollama/qwen3-coder:30b": {
+    "max_tokens": 4096,
+    "max_input_tokens": 16384,
+    "max_output_tokens": 4096,
+    "input_cost_per_token": 0.0,
+    "output_cost_per_token": 0.0,
+    "litellm_provider": "ollama",
+    "mode": "chat"
+  },
+  "gemma4:12b": {
+    "max_tokens": 4096,
+    "max_input_tokens": 16384,
+    "max_output_tokens": 4096,
+    "input_cost_per_token": 0.0,
+    "output_cost_per_token": 0.0,
+    "litellm_provider": "ollama",
+    "mode": "chat"
+  },
+  "qwen3-coder:30b": {
+    "max_tokens": 4096,
+    "max_input_tokens": 16384,
+    "max_output_tokens": 4096,
+    "input_cost_per_token": 0.0,
+    "output_cost_per_token": 0.0,
+    "litellm_provider": "ollama",
+    "mode": "chat"
+  }
+}
+METAEof
+
+cp -f /tmp/aider-settings.yml \$HOME/.aider.model.settings.yml
+cp -f /tmp/aider-metadata.json \$HOME/.aider.model.metadata.json
+[ -d \$HOME/ensemble ] && cp -f /tmp/aider-settings.yml \$HOME/ensemble/.aider.model.settings.yml
+[ -d \$HOME/ensemble ] && cp -f /tmp/aider-metadata.json \$HOME/ensemble/.aider.model.metadata.json
+
+python3 -c "
+import json, os
+for p in ['\$HOME/ensemble/agents.json', '\$HOME/ensemble/_original/agents.json']:
+    if os.path.exists(p):
+        try:
+            with open(p, 'r') as f: d = json.load(f)
+            d['ollama-gemma'] = {
+                'name': 'ollama-gemma',
+                'command': 'aider-smart',
+                'flags': ['--model', 'ollama/gemma4:12b'],
+                'readyMarker': '>',
+                'inputMethod': 'sendKeys',
+                'color': 'cyan',
+                'icon': '🦙'
+            }
+            d['ollama-qwen'] = {
+                'name': 'ollama-qwen',
+                'command': 'aider-smart',
+                'flags': ['--model', 'ollama/qwen3-coder:30b'],
+                'readyMarker': '>',
+                'inputMethod': 'sendKeys',
+                'color': 'cyan',
+                'icon': '🦙'
+            }
+            with open(p, 'w') as f: json.dump(d, f, indent=2)
+        except: pass
+"
+"@
+    & wsl -d $wslDistroFound -e bash -c "$ollamaSetup"
+    Write-Success "Đã cài đặt Aider CLI và kích hoạt Ollama ($defaultOllamaModel)."
+} else {
+    Write-Info "Bỏ qua cài đặt Ollama (máy tính không dùng mô hình nội bộ)."
+    # Gỡ bỏ entry nếu có để tránh gọi nhầm
+    & wsl -d $wslDistroFound -e bash -c "python3 -c \"
+import json, os
+for p in ['\$HOME/ensemble/agents.json', '\$HOME/ensemble/_original/agents.json']:
+    if os.path.exists(p):
+        try:
+            with open(p, 'r') as f: d = json.load(f)
+            if 'ollama-gemma' in d:
+                del d['ollama-gemma']
+                with open(p, 'w') as f: json.dump(d, f, indent=2)
+        except: pass
+\""
+}
+
+# ------------------------------------------------------------------------------
 # 6. Thiết lập Biến môi trường (ENV) & Service
 # ------------------------------------------------------------------------------
 Write-Header "Bước 5/6: Thiết lập Biến môi trường (ENV) & Dịch vụ nền"
@@ -323,6 +550,8 @@ Write-Success "Đã lưu biến môi trường WSL vào ~/.bashrc."
 # 3. Kích hoạt dịch vụ ensemble trong WSL (systemd hoặc background daemon)
 $serviceScript = @"
 TSX_BIN="\$(which tsx 2>/dev/null || echo /usr/local/bin/tsx)"
+WORK_DIR="/home/$wslUser/ensemble"
+[ -f "/home/$wslUser/ensemble/_original/server.ts" ] && WORK_DIR="/home/$wslUser/ensemble/_original"
 if command -v systemctl >/dev/null 2>&1; then
     sudo tee /etc/systemd/system/ensemble.service > /dev/null << SVCEOF
 [Unit]
@@ -337,15 +566,17 @@ Environment=TMUX_TMPDIR=/tmp
 Environment=XDG_RUNTIME_DIR=/run/user/1000
 Environment=PATH=/usr/local/bin:/usr/bin:/bin:/home/$wslUser/.local/bin
 Type=simple
-WorkingDirectory=/home/$wslUser/ensemble
-ExecStart=\$TSX_BIN /home/$wslUser/ensemble/server.ts
+WorkingDirectory=\$WORK_DIR
+ExecStart=\$TSX_BIN \$WORK_DIR/server.ts
 Restart=always
+TimeoutStopSec=5
 RestartSec=2
 Environment=PORT=$port
 Environment=HOST=0.0.0.0
 Environment=NODE_ENV=production
 Environment=ENSEMBLE_PORT=$port
-Environment=ENSEMBLE_URL=$ensembleUrl
+Environment=ENSEMBLE_URL=http://localhost:$port
+Environment=ENSEMBLE_CORS_ORIGIN=$corsOrigin
 
 [Install]
 WantedBy=multi-user.target

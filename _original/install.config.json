@@ -10,9 +10,9 @@
   "server": {
     "host": "0.0.0.0",
     "port": 23000,
-    "domain": "",
-    "url": "http://localhost:23000",
-    "cors_origins": "http://localhost:23000,http://127.0.0.1:23000",
+    "domain": "ai.nguyenthanhtruong.io.vn",
+    "url": "https://ai.nguyenthanhtruong.io.vn",
+    "cors_origins": "https://ai.nguyenthanhtruong.io.vn,http://ai.nguyenthanhtruong.io.vn,http://localhost:23000,http://127.0.0.1:23000",
     "auto_open_browser": true,
     "service_name": "ensemble"
   },
@@ -27,43 +27,50 @@
   },
   "models": {
     "roles": {
-      "lead": "gemini-3.8-flash-thinking",
-      "worker": "gemini-3.8-flash",
-      "reviewer": "gemini-3.8-flash-thinking"
+      "lead": "gemini-4-hydrogen-medium",
+      "worker": "gemini-4-neon-low",
+      "reviewer": "gemini-4-neon-medium"
     },
     "fallbacks": {
       "lead": [
-        "gemini-3.8-flash-thinking",
-        "gemini-3.8-flash",
-        "gemini-4-argon",
-        "claude-opus-5.5",
-        "claude-sonnet-5.5"
+        "gemini-4-hydrogen-medium",
+        "gemini-4-neon-high",
+        "claude-opus-5-5-high",
+        "claude-sonnet-5-5-medium"
       ],
       "worker": [
-        "gemini-3.8-flash",
-        "gemini-3.8-flash-thinking",
-        "claude-sonnet-5.5"
+        "gemini-4-neon-low",
+        "gemini-4-hydrogen-low",
+        "claude-sonnet-5-5-low"
       ],
       "reviewer": [
-        "gemini-3.8-flash-thinking",
-        "gemini-3.8-flash",
-        "claude-opus-5.5"
+        "gemini-4-neon-medium",
+        "gemini-4-hydrogen-medium",
+        "claude-opus-5-5-medium"
       ]
     },
     "catalog": [
       {
-        "id": "gemini-3.8-flash-thinking",
-        "name": "Gemini 3.8 Flash (Thinking)",
-        "badge": "Recommended",
-        "description": "Suy nghĩ sâu, quota dồi dào, cân bằng tốc độ và chất lượng cho Lead / Reviewer",
+        "id": "claude-opus-5.5",
+        "name": "Claude Opus 5.5",
+        "badge": "New",
+        "description": "Khả năng phân tích kiến trúc hệ thống và phản biện chi tiết",
+        "category": "claude",
+        "tier": 1
+      },
+      {
+        "id": "gemini-pro-orchestrator-neon",
+        "name": "Orchestrator (Neon)",
+        "badge": "New / Ultra Fast",
+        "description": "Mô hình chuyên dụng tối ưu cho tác vụ điều phối nhóm tác tử tốc độ cao",
         "category": "gemini",
         "tier": 1
       },
       {
-        "id": "gemini-3.8-flash",
-        "name": "Gemini 3.8 Flash",
-        "badge": "Fast",
-        "description": "Tốc độ phản hồi cực nhanh, tối ưu chi phí và không lo hết quota cho Worker",
+        "id": "gemini-4-hydrogen",
+        "name": "Gemini 4 Hydrogen",
+        "badge": "New / Recommended",
+        "description": "Thế hệ mô hình mới cân bằng hiệu năng vượt trội và tư duy nâng cao",
         "category": "gemini",
         "tier": 2
       },
@@ -76,52 +83,12 @@
         "tier": 2
       },
       {
-        "id": "gemini-pro-orchestrator-neon",
-        "name": "Orchestrator (Neon)",
-        "badge": "New / Ultra Fast",
-        "description": "Mô hình chuyên dụng tối ưu cho tác vụ điều phối nhóm tác tử tốc độ cao",
-        "category": "gemini",
-        "tier": 2
-      },
-      {
-        "id": "gemini-4-argon",
-        "name": "Gemini 4 Argon",
-        "badge": "Heavy / Quota Sensitive",
-        "description": "Mô hình suy luận mạnh nhất của Google nhưng giới hạn quota khắt khe",
-        "category": "gemini",
-        "tier": 3
-      },
-      {
-        "id": "gemini-4-hydrogen",
-        "name": "Gemini 4 Hydrogen",
-        "badge": "New",
-        "description": "Thế hệ mô hình mới cân bằng hiệu năng vượt trội và tư duy nâng cao",
-        "category": "gemini",
-        "tier": 3
-      },
-      {
-        "id": "gemini-pro-orchestrator-g1-pro",
-        "name": "Orchestrator (Argon)",
-        "badge": "New",
-        "description": "Mô hình chuyên dụng tối ưu cho tác vụ điều phối nhóm tác tử tự động",
-        "category": "gemini",
-        "tier": 3
-      },
-      {
-        "id": "claude-opus-5.5",
-        "name": "Claude Opus 5.5",
-        "badge": "New",
-        "description": "Khả năng phân tích kiến trúc hệ thống và phản biện chi tiết",
-        "category": "claude",
-        "tier": 4
-      },
-      {
         "id": "claude-sonnet-5.5",
         "name": "Claude Sonnet 5.5",
         "badge": "New",
         "description": "Tối ưu cho lập trình, tạo diff chính xác và phản hồi nhanh",
         "category": "claude",
-        "tier": 5
+        "tier": 2
       },
       {
         "id": "gpt-oss-120b",
@@ -129,21 +96,13 @@
         "badge": "Notice",
         "description": "Mô hình mã nguồn mở cộng đồng",
         "category": "openai",
-        "tier": 6
-      },
-      {
-        "id": "ollama-gemma",
-        "name": "Ollama Gemma 4 (12B Local)",
-        "badge": "Local Network",
-        "description": "Mô hình cục bộ chạy trên server Ollama nội bộ 192.168.86.23 (Không tốn quota)",
-        "category": "ollama",
-        "tier": 7
+        "tier": 4
       },
       {
         "id": "ollama-qwen",
-        "name": "Ollama Qwen 3 Coder (30B Local)",
+        "name": "Ollama Qwen 2.5 Coder (14B Local)",
         "badge": "Local Network",
-        "description": "Mô hình chuyên lập trình cục bộ chạy trên server Ollama nội bộ 192.168.86.23",
+        "description": "Mô hình chuyên lập trình cục bộ chạy trên server Ollama nội bộ (Không tốn quota)",
         "category": "ollama",
         "tier": 7
       }
@@ -151,11 +110,12 @@
   },
   "environment": {
     "ENSEMBLE_PORT": "23000",
-    "ENSEMBLE_URL": "http://localhost:23000",
+    "ENSEMBLE_URL": "https://ai.nguyenthanhtruong.io.vn",
+    "ENSEMBLE_CORS_ORIGIN": "https://ai.nguyenthanhtruong.io.vn,http://ai.nguyenthanhtruong.io.vn,http://localhost:23000,http://127.0.0.1:23000",
     "COLLAB_MONITOR": "none",
-    "DEFAULT_LEAD_MODEL": "gemini-3.8-flash-thinking",
-    "DEFAULT_WORKER_MODEL": "gemini-3.8-flash",
-    "DEFAULT_REVIEWER_MODEL": "gemini-3.8-flash-thinking",
+    "DEFAULT_LEAD_MODEL": "gemini-4-hydrogen-medium",
+    "DEFAULT_WORKER_MODEL": "gemini-4-neon-low",
+    "DEFAULT_REVIEWER_MODEL": "gemini-4-neon-medium",
     "NODE_ENV": "production"
   },
   "platforms": {

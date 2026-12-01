@@ -550,6 +550,8 @@ Write-Success "Đã lưu biến môi trường WSL vào ~/.bashrc."
 # 3. Kích hoạt dịch vụ ensemble trong WSL (systemd hoặc background daemon)
 $serviceScript = @"
 TSX_BIN="\$(which tsx 2>/dev/null || echo /usr/local/bin/tsx)"
+WORK_DIR="/home/$wslUser/ensemble"
+[ -f "/home/$wslUser/ensemble/_original/server.ts" ] && WORK_DIR="/home/$wslUser/ensemble/_original"
 if command -v systemctl >/dev/null 2>&1; then
     sudo tee /etc/systemd/system/ensemble.service > /dev/null << SVCEOF
 [Unit]
@@ -564,15 +566,17 @@ Environment=TMUX_TMPDIR=/tmp
 Environment=XDG_RUNTIME_DIR=/run/user/1000
 Environment=PATH=/usr/local/bin:/usr/bin:/bin:/home/$wslUser/.local/bin
 Type=simple
-WorkingDirectory=/home/$wslUser/ensemble
-ExecStart=\$TSX_BIN /home/$wslUser/ensemble/server.ts
+WorkingDirectory=\$WORK_DIR
+ExecStart=\$TSX_BIN \$WORK_DIR/server.ts
 Restart=always
+TimeoutStopSec=5
 RestartSec=2
 Environment=PORT=$port
 Environment=HOST=0.0.0.0
 Environment=NODE_ENV=production
 Environment=ENSEMBLE_PORT=$port
-Environment=ENSEMBLE_URL=$ensembleUrl
+Environment=ENSEMBLE_URL=http://localhost:$port
+Environment=ENSEMBLE_CORS_ORIGIN=$corsOrigin
 
 [Install]
 WantedBy=multi-user.target

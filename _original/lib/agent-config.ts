@@ -5,6 +5,7 @@
 
 import fs from 'fs'
 import path from 'path'
+import os from 'os'
 import { fileURLToPath } from 'url'
 import type { AgentProgram, AgentsConfig } from '../types/agent-program'
 
@@ -113,7 +114,7 @@ function loadDynamicModels(): DynamicModelDef[] {
     path.join(__dirname, '..', 'models.json'),
     path.join(__dirname, '..', '..', 'models.json'),
     '/mnt/d/Ensemble/models.json',
-    '/home/truong/ensemble/models.json',
+    path.join(process.env.HOME || os.homedir(), 'ensemble', 'models.json'),
   ]
   for (const c of candidates) {
     if (fs.existsSync(c)) {

@@ -183,11 +183,41 @@ Sau đó chạy lại `install.bat` (hoặc `install.sh`) để hệ thống t�
 #### Lựa chọn A: Dùng Cloudflare Tunnel (Khuyên dùng cho máy cá nhân / WSL tại nhà)
 > Không cần mở cổng modem (NAT Port), không cần IP tĩnh, có sẵn SSL HTTPS miễn phí.
 
-1. Cài đặt `cloudflared` từ trang chủ Cloudflare.
-2. Trỏ domain về Ensemble:
+1. **Cài đặt `cloudflared` trong WSL (`Ubuntu`)**:
    ```bash
-   cloudflared tunnel --url http://localhost:23000
+   curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /tmp/cloudflared
+   sudo install -m 0755 /tmp/cloudflared /usr/local/bin/cloudflared && rm -f /tmp/cloudflared
+   cloudflared --version
    ```
+2. **Đảm bảo CORS cho phép domain** trong `/etc/systemd/system/ensemble.service` (ngoài `install.config.json`):
+   ```ini
+   Environment=ENSEMBLE_CORS_ORIGIN=https://ai.nguyenthanhtruong.io.vn,http://localhost:23000,http://127.0.0.1:23000
+   ```
+   Sau đó nạp lại dịch vụ:
+   ```bash
+   sudo systemctl daemon-reload && sudo systemctl restart ensemble
+   ```
+3. **Tạo Tunnel cố định qua Cloudflare Zero Trust Dashboard** (khuyên dùng để tự chạy ngầm):
+   * Truy cập `https://one.dash.cloudflare.com` → **Networks** → **Tunnels** → **Create a tunnel** → chọn **Cloudflared** → đặt tên (vd: `ensemble`).
+   * Copy lệnh cài dịch vụ có chứa Token và chạy trong WSL:
+     ```bash
+     sudo cloudflared service install <TOKEN_CỦA_BẠN>
+     ```
+   * Trong tab **Public Hostname**, thêm bản ghi:
+     * **Subdomain**: `ai` | **Domain**: `nguyenthanhtruong.io.vn` (hoặc domain của bạn)
+     * **Service Type**: `HTTP` | **URL**: `localhost:23000`
+   * Lưu lại và truy cập `https://ai.nguyenthanhtruong.io.vn`.
+4. **Hoặc chạy nhanh bằng CLI**:
+   ```bash
+   cloudflared tunnel login
+   cloudflared tunnel create ensemble
+   cloudflared tunnel route dns ensemble ai.nguyenthanhtruong.io.vn
+   cloudflared tunnel run --url http://localhost:23000 ensemble
+   ```
+   *(Hoặc tạo link tạm thời không cần domain: `cloudflared tunnel --url http://localhost:23000`).*
+
+> [!IMPORTANT]
+> **Bảo mật khi mở ra Internet**: Ensemble không có màn hình đăng nhập mặc định. Hãy bật **Cloudflare Access** (Zero Trust → **Access** → **Applications** → **Self-hosted** cho domain của bạn, chỉ cho phép email cá nhân đăng nhập) để tránh người lạ truy cập điều khiển Agent.
 
 #### Lựa chọn B: Dùng Nginx Reverse Proxy (Khuyên dùng cho VPS / Dedicated Server)
 1. Cấu hình file Nginx (`/etc/nginx/sites-available/ensemble`):

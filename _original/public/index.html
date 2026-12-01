@@ -170,11 +170,9 @@
         <span class="text-2xl">🤖</span>
         <div>
           <h1 class="text-base font-bold bg-gradient-to-r from-blue-400 via-teal-300 to-indigo-400 bg-clip-text text-transparent leading-tight">
-            Ensemble Collab Live
+            Ensemble
           </h1>
           <p class="text-[11px] text-slate-400 flex items-center space-x-1">
-            <span>Group Chat Feed</span>
-            <span>•</span>
             <span id="connStatus" class="text-emerald-400 font-medium">Đang đồng bộ</span>
             <!-- Button click để start WSL ngay trên header khi mất kết nối -->
             <button 
@@ -275,10 +273,8 @@
 
     <!-- Right: Roster Badges & Controls -->
     <div class="flex items-center space-x-2 sm:space-x-3">
-      <!-- Agent Badges Container -->
-      <div id="rosterBadges" class="hidden lg:flex items-center space-x-2">
-        <!-- Roster pills rendered dynamically -->
-      </div>
+      <!-- Agent Badges Container (hidden; shown in Agent Status sidebar) -->
+      <div id="rosterBadges" class="hidden"></div>
 
       <!-- Team Status Badge -->
       <div id="teamStatusBadge" class="hidden sm:inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-800 text-slate-400 border border-slate-700">
@@ -328,6 +324,27 @@
       >
         <span>⚙️</span>
         <span class="hidden md:inline text-[11px]">Model</span>
+      </button>
+
+      <!-- Account / User Management Button -->
+      <button
+        id="openAccountModalBtn"
+        type="button"
+        title="Đổi mật khẩu & Quản lý tài khoản"
+        class="p-1.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-emerald-300 transition text-xs flex items-center space-x-1 cursor-pointer"
+      >
+        <span>👤</span>
+        <span id="currentUserLabel" class="hidden md:inline text-[11px]">admin</span>
+      </button>
+
+      <!-- Logout Button -->
+      <button
+        id="logoutBtn"
+        type="button"
+        title="Đăng xuất"
+        class="p-1.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-rose-950 text-slate-300 hover:text-rose-300 transition text-xs cursor-pointer"
+      >
+        <span>🚪</span>
       </button>
     </div>
   </header>
@@ -404,7 +421,29 @@
         class="ml-1.5 px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 hover:border-slate-600 text-[11px] font-medium flex items-center space-x-1 transition cursor-pointer shrink-0"
       >
         <span>🤖</span>
-        <span id="toggleAgentSidebarText">Ẩn trạng thái</span>
+        <span id="toggleAgentSidebarText">Ẩn trạng thái Agent</span>
+      </button>
+
+      <!-- Compact CLI Context Button -->
+      <button
+        id="bannerCompactBtn"
+        type="button"
+        title="Gửi lệnh /compact tới các Agent đang chạy để nén ngữ cảnh"
+        class="ml-1.5 px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 hover:border-amber-600/60 text-[11px] font-medium flex items-center space-x-1 transition cursor-pointer shrink-0"
+      >
+        <span>🗜️</span>
+        <span>Compact</span>
+      </button>
+
+      <!-- Clear Chat + CLI Context Button -->
+      <button
+        id="bannerClearBtn"
+        type="button"
+        title="Xóa khung chat và gửi /clear tới các Agent đang chạy"
+        class="ml-1.5 px-2 py-0.5 rounded bg-slate-800 hover:bg-rose-950/70 text-rose-300 border border-slate-700 hover:border-rose-600/60 text-[11px] font-medium flex items-center space-x-1 transition cursor-pointer shrink-0"
+      >
+        <span>🧹</span>
+        <span>Clear</span>
       </button>
     </div>
     <div class="hidden sm:flex items-center space-x-2 text-slate-400 shrink-0 text-[11px]">
@@ -532,7 +571,7 @@
         title="Mở lại Panel Trạng thái Agent (Alt+S)"
       >
         <span>🤖</span>
-        <span>Hiện trạng thái</span>
+        <span>Hiện trạng thái Agent</span>
       </button>
       <!-- CHAT CONTAINER -->
       <main id="chatFeed" class="flex-1 overflow-y-auto p-4 space-y-4">
@@ -653,8 +692,8 @@
         <div class="flex items-center space-x-2.5">
           <span class="text-xl">📋</span>
           <div>
-            <h3 class="text-sm font-bold text-slate-100">Tạo Nhiệm Vụ Mới (Task)</h3>
-            <p class="text-[11px] text-slate-400">Gõ yêu cầu nhiệm vụ cần thực hiện. Bạn sẽ tự do tạo đội ngũ Agent ở bước tiếp theo.</p>
+            <h3 id="newTaskModalTitle" class="text-sm font-bold text-slate-100">Tạo Nhiệm Vụ Mới (Task)</h3>
+            <p id="newTaskModalSubtitle" class="text-[11px] text-slate-400">Gõ yêu cầu nhiệm vụ cần thực hiện. Bạn sẽ tự do tạo đội ngũ Agent ở bước tiếp theo.</p>
           </div>
         </div>
         <button id="closeNewTaskBtn" type="button" class="p-1.5 hover:bg-slate-700 text-slate-400 hover:text-slate-200 rounded-lg transition cursor-pointer">
@@ -670,10 +709,34 @@
           </label>
           <textarea 
             id="newTaskDescription" 
-            rows="3" 
+            rows="2" 
             required 
             placeholder="Ví dụ: Phân tích các lỗ hổng bảo mật trong module auth và đề xuất giải pháp vá..."
-            class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-blue-500 resize-none leading-relaxed"
+            class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-blue-500 resize-y leading-relaxed"
+          ></textarea>
+        </div>
+
+        <div>
+          <label class="block font-semibold text-slate-200 mb-1">
+            Ghi chú / Mô tả chi tiết (tùy chọn)
+          </label>
+          <textarea 
+            id="newTaskNotes" 
+            rows="2" 
+            placeholder="Thêm ngữ cảnh, mục tiêu, tài liệu liên quan..."
+            class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-blue-500 resize-y leading-relaxed"
+          ></textarea>
+        </div>
+
+        <div>
+          <label class="block font-semibold text-slate-200 mb-1">
+            Rule / Quy tắc bắt buộc (tùy chọn)
+          </label>
+          <textarea 
+            id="newTaskRules" 
+            rows="4" 
+            placeholder="Ví dụ: Không sửa file config/DB, chỉ dùng TypeScript strict, báo cáo bằng tiếng Việt..."
+            class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-amber-500 resize-y leading-relaxed"
           ></textarea>
         </div>
 
@@ -681,12 +744,23 @@
           <label class="block font-semibold text-slate-200 mb-1">
             Thư mục làm việc (Working Directory - tùy chọn)
           </label>
-          <input 
-            id="newTaskWorkingDir" 
-            type="text" 
-            placeholder="/home/truong/..."
-            class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-blue-500 font-mono"
-          >
+          <div class="flex items-center space-x-2">
+            <input 
+              id="newTaskWorkingDir" 
+              type="text" 
+              readonly
+              placeholder="Bấm chọn thư mục..."
+              class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-blue-500 font-mono cursor-pointer"
+            >
+            <button
+              id="browseFolderBtn"
+              type="button"
+              class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-medium transition shrink-0 cursor-pointer flex items-center space-x-1"
+            >
+              <span>📁</span>
+              <span>Chọn thư mục</span>
+            </button>
+          </div>
         </div>
 
         <div class="pt-3 border-t border-slate-800 flex items-center justify-end space-x-2">
@@ -1024,7 +1098,7 @@
 
       if (isAgentSidebarCollapsed) {
         if (sidebar) sidebar.classList.add('hidden')
-        if (toggleText) toggleText.textContent = 'Hiện trạng thái'
+        if (toggleText) toggleText.textContent = 'Hiện trạng thái Agent'
         if (toggleBtn) {
           toggleBtn.classList.remove('bg-slate-800', 'text-slate-200')
           toggleBtn.classList.add('bg-blue-950/80', 'text-blue-300', 'border-blue-700/60')
@@ -1032,7 +1106,7 @@
         if (floatingBtn) floatingBtn.classList.remove('hidden')
       } else {
         if (sidebar) sidebar.classList.remove('hidden')
-        if (toggleText) toggleText.textContent = 'Ẩn trạng thái'
+        if (toggleText) toggleText.textContent = 'Ẩn trạng thái Agent'
         if (toggleBtn) {
           toggleBtn.classList.add('bg-slate-800', 'text-slate-200')
           toggleBtn.classList.remove('bg-blue-950/80', 'text-blue-300', 'border-blue-700/60')
@@ -1854,20 +1928,8 @@
             </span>
           </div>
 
-          <!-- Actions: Edit / Rename & Delete (Visible on HOVER) -->
+          <!-- Actions: Delete (Visible on HOVER) -->
           <div class="flex items-center space-x-1 shrink-0">
-            <!-- Edit/Rename Button -->
-            <button 
-              type="button"
-              data-edit-id="${t.id}"
-              title="Đổi tên phiên này" 
-              class="edit-btn opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-slate-700 hover:text-blue-300 text-slate-400 transition duration-150"
-            >
-              <svg class="w-3.5 h-3.5 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
-              </svg>
-            </button>
-
             <!-- Delete Button -->
             <button 
               type="button"
@@ -1884,16 +1946,9 @@
 
         // Click row to switch session
         itemDiv.addEventListener('click', (e) => {
-          if (e.target.closest('.delete-btn') || e.target.closest('.edit-btn')) return
+          if (e.target.closest('.delete-btn')) return
           selectSession(t.id)
           closeDropdown()
-        })
-
-        // Click edit button
-        const editBtn = itemDiv.querySelector('.edit-btn')
-        editBtn.addEventListener('click', (e) => {
-          e.stopPropagation()
-          renameSession(t.id, title)
         })
 
         // Click delete button
@@ -2532,6 +2587,11 @@
         const messages = data.messages || []
 
         const feed = document.getElementById('chatFeed')
+        if (messages.length === 0 && renderedMessageIds.size > 0) {
+          feed.innerHTML = ''
+          renderedMessageIds.clear()
+          return
+        }
         let hasNew = false
         let newCount = 0
         const isInitialLoad = renderedMessageIds.size === 0
@@ -2823,11 +2883,10 @@
       renderSessionList(e.target.value)
     })
 
-    // Rename current session via button in header banner
+    // Edit current session via Task Modal in header banner
     document.getElementById('renameCurrentBtn').addEventListener('click', () => {
       if (!currentTeamId) return
-      const current = document.getElementById('taskDescription').textContent
-      renameSession(currentTeamId, current)
+      openEditTaskModal(currentTeamId)
     })
 
     // Click outside to close dropdown
@@ -2853,6 +2912,36 @@
     // End Session Button
     document.getElementById('endSessionBtn').addEventListener('click', endCurrentSession)
     document.getElementById('reactivateSessionBtn').addEventListener('click', reactivateCurrentSession)
+
+    document.getElementById('bannerCompactBtn')?.addEventListener('click', async () => {
+      if (!currentTeamId) return
+      const btn = document.getElementById('bannerCompactBtn')
+      btn.disabled = true
+      try {
+        await fetch(`/api/ensemble/teams/${currentTeamId}/compact`, { method: 'POST' })
+        await fetchMessages()
+      } catch (e) {
+        console.error('Error compacting CLI context:', e)
+      } finally {
+        btn.disabled = false
+      }
+    })
+
+    document.getElementById('bannerClearBtn')?.addEventListener('click', async () => {
+      if (!currentTeamId) return
+      if (!confirm('Xóa toàn bộ khung chat và gửi /clear để reset context của các Agent?')) return
+      try {
+        const res = await fetch(`/api/ensemble/teams/${currentTeamId}/feed`, { method: 'DELETE' })
+        if (res.ok) {
+          document.getElementById('chatFeed').innerHTML = ''
+          renderedMessageIds.clear()
+          unreadCount = 0
+          hideScrollToBottomBtn()
+        }
+      } catch (e) {
+        console.error('Error clearing chat & CLI:', e)
+      }
+    })
 
     document.getElementById('toggleScrollBtn').addEventListener('click', () => {
       autoScroll = !autoScroll
@@ -4329,10 +4418,17 @@
       }
     }
 
-    // New Task Modal Logic
+    // New / Edit Task Modal Logic
+    let editingTaskTeamId = null
+
     function openNewTaskModal() {
       const modal = document.getElementById('newTaskModal')
       if (!modal) return
+
+      editingTaskTeamId = null
+      document.getElementById('newTaskModalTitle').textContent = 'Tạo Nhiệm Vụ Mới (Task)'
+      document.getElementById('newTaskModalSubtitle').textContent = 'Gõ yêu cầu nhiệm vụ cần thực hiện. Bạn sẽ tự do tạo đội ngũ Agent ở bước tiếp theo.'
+      document.getElementById('submitNewTaskBtn').innerHTML = '<span>Tạo Task & Thêm Agent</span><span>➔</span>'
 
       const currentTeam = teamsList.find(t => t.id === currentTeamId)
       const dirInput = document.getElementById('newTaskWorkingDir')
@@ -4348,9 +4444,82 @@
       if (descInput) {
         descInput.value = ''
       }
+      const notesInput = document.getElementById('newTaskNotes')
+      if (notesInput) notesInput.value = ''
+      const rulesInput = document.getElementById('newTaskRules')
+      if (rulesInput) rulesInput.value = ''
 
       modal.classList.remove('hidden')
       if (descInput) descInput.focus()
+    }
+
+    function openEditTaskModal(teamId) {
+      const modal = document.getElementById('newTaskModal')
+      if (!modal) return
+      const team = teamsList.find(t => t.id === teamId)
+      if (!team) return
+
+      editingTaskTeamId = teamId
+      document.getElementById('newTaskModalTitle').textContent = 'Chỉnh Sửa Nhiệm Vụ (Task)'
+      document.getElementById('newTaskModalSubtitle').textContent = 'Cập nhật yêu cầu, ghi chú, rule hoặc thư mục làm việc.'
+      document.getElementById('submitNewTaskBtn').innerHTML = '<span>Lưu thay đổi</span><span>✓</span>'
+
+      document.getElementById('newTaskDescription').value = team.description || ''
+      document.getElementById('newTaskNotes').value = team.notes || ''
+      document.getElementById('newTaskRules').value = team.rules || ''
+      document.getElementById('newTaskWorkingDir').value = team.workingDirectory || ''
+
+      modal.classList.remove('hidden')
+      document.getElementById('newTaskDescription').focus()
+    }
+
+    // Folder Picker Logic
+    let pickerCurrentPath = '/mnt/d/Projects'
+    async function loadFolderPicker(targetPath) {
+      const listEl = document.getElementById('folderPickerList')
+      const pathEl = document.getElementById('folderPickerCurrentPath')
+      const rootsEl = document.getElementById('folderPickerRoots')
+      const upBtn = document.getElementById('folderPickerUpBtn')
+      listEl.innerHTML = '<div class="text-xs text-slate-400 py-4 text-center">Đang tải thư mục...</div>'
+      try {
+        const url = targetPath ? `/api/fs/list?path=${encodeURIComponent(targetPath)}` : '/api/fs/list'
+        const res = await fetch(url)
+        const data = await res.json()
+        if (!res.ok) {
+          listEl.innerHTML = `<div class="text-xs text-rose-400 py-4 text-center">${escapeHtml(data.error || 'Không thể mở thư mục')}</div>`
+          return
+        }
+        pickerCurrentPath = data.currentPath
+        pathEl.textContent = data.currentPath
+        upBtn.disabled = !data.parentPath
+        upBtn.dataset.parent = data.parentPath || ''
+
+        rootsEl.innerHTML = (data.roots || []).map(r => `
+          <button type="button" onclick="window.navigateFolderPicker('${escapeHtml(r.path)}')" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] text-slate-200 cursor-pointer">${escapeHtml(r.label)}</button>
+        `).join('')
+
+        const dirs = data.dirs || []
+        if (dirs.length === 0) {
+          listEl.innerHTML = '<div class="text-xs text-slate-500 py-4 text-center">(Không có thư mục con)</div>'
+        } else {
+          listEl.innerHTML = dirs.map(d => `
+            <button type="button" onclick="window.navigateFolderPicker('${escapeHtml(d.path)}')" class="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-800/80 text-xs text-slate-200 flex items-center space-x-2 transition cursor-pointer">
+              <span>📁</span>
+              <span class="truncate">${escapeHtml(d.name)}</span>
+            </button>
+          `).join('')
+        }
+      } catch {
+        listEl.innerHTML = '<div class="text-xs text-rose-400 py-4 text-center">Lỗi kết nối server</div>'
+      }
+    }
+
+    window.navigateFolderPicker = (p) => loadFolderPicker(p)
+
+    function openFolderPicker() {
+      const currentVal = document.getElementById('newTaskWorkingDir').value.trim()
+      document.getElementById('folderPickerModal').classList.remove('hidden')
+      loadFolderPicker(currentVal || '')
     }
 
     function closeNewTaskModal() {
@@ -4376,6 +4545,8 @@
     document.getElementById('newTaskForm').addEventListener('submit', async (e) => {
       e.preventDefault()
       const descInput = document.getElementById('newTaskDescription')
+      const notesInput = document.getElementById('newTaskNotes')
+      const rulesInput = document.getElementById('newTaskRules')
       const dirInput = document.getElementById('newTaskWorkingDir')
       const submitBtn = document.getElementById('submitNewTaskBtn')
 
@@ -4384,14 +4555,38 @@
 
       submitBtn.disabled = true
       submitBtn.classList.add('opacity-50')
-      submitBtn.innerHTML = '<span>Đang tạo Task...</span><span>⏳</span>'
+      submitBtn.innerHTML = editingTaskTeamId ? '<span>Đang lưu...</span><span>⏳</span>' : '<span>Đang tạo Task...</span><span>⏳</span>'
 
       try {
+        if (editingTaskTeamId) {
+          const res = await fetch(`/api/ensemble/teams/${editingTaskTeamId}/rename`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              description: task,
+              notes: notesInput ? notesInput.value.trim() : '',
+              rules: rulesInput ? rulesInput.value.trim() : '',
+              workingDirectory: dirInput.value.trim() || undefined,
+            })
+          })
+          const data = await res.json()
+          if (res.ok && data.team) {
+            closeNewTaskModal()
+            await loadTeamsList()
+            await onTeamChanged(editingTaskTeamId)
+          } else {
+            alert('Không thể cập nhật nhiệm vụ: ' + (data.error || 'Lỗi không xác định'))
+          }
+          return
+        }
+
         const res = await fetch('/api/ensemble/teams', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             description: task,
+            notes: notesInput ? notesInput.value.trim() || undefined : undefined,
+            rules: rulesInput ? rulesInput.value.trim() || undefined : undefined,
             workingDirectory: dirInput.value.trim() || undefined,
             forming: true,
             noAutoAgents: true,
@@ -4419,12 +4614,37 @@
       } finally {
         submitBtn.disabled = false
         submitBtn.classList.remove('opacity-50')
-        submitBtn.innerHTML = '<span>Tạo Task & Thêm Agent</span><span>➔</span>'
+        submitBtn.innerHTML = editingTaskTeamId ? '<span>Lưu thay đổi</span><span>✓</span>' : '<span>Tạo Task & Thêm Agent</span><span>➔</span>'
       }
     })
 
     // Init loop
-    async function init() {
+    let currentAuthUser = null
+    let appStarted = false
+
+    function showLoginOverlay() {
+      document.getElementById('loginOverlay').classList.remove('hidden')
+      document.getElementById('loginUsername').focus()
+    }
+
+    function hideLoginOverlay() {
+      document.getElementById('loginOverlay').classList.add('hidden')
+    }
+
+    async function checkAuth() {
+      try {
+        const res = await fetch('/api/auth/me')
+        if (!res.ok) return null
+        const data = await res.json()
+        if (data.authenticated && data.user) return data.user
+      } catch {}
+      return null
+    }
+
+    async function startEnsembleApp() {
+      if (appStarted) return
+      appStarted = true
+
       await loadAgentsConfig()
       await loadTeamsList()
       await loadModelConfig()
@@ -4445,7 +4665,291 @@
       initAgentStatusPolling()
     }
 
+    async function init() {
+      bindAuthListeners()
+      currentAuthUser = await checkAuth()
+      if (!currentAuthUser) {
+        showLoginOverlay()
+        return
+      }
+      document.getElementById('currentUserLabel').textContent = currentAuthUser.username
+      hideLoginOverlay()
+      await startEnsembleApp()
+    }
+
+    function bindAuthListeners() {
+    document.getElementById('browseFolderBtn')?.addEventListener('click', openFolderPicker)
+    document.getElementById('newTaskWorkingDir')?.addEventListener('click', openFolderPicker)
+    document.getElementById('folderPickerUpBtn')?.addEventListener('click', () => {
+      const p = document.getElementById('folderPickerUpBtn').dataset.parent
+      if (p) loadFolderPicker(p)
+    })
+    document.getElementById('folderPickerSelectBtn')?.addEventListener('click', () => {
+      document.getElementById('newTaskWorkingDir').value = pickerCurrentPath
+      document.getElementById('folderPickerModal').classList.add('hidden')
+    })
+    document.getElementById('closeFolderPickerBtn')?.addEventListener('click', () => {
+      document.getElementById('folderPickerModal').classList.add('hidden')
+    })
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault()
+      const errEl = document.getElementById('loginError')
+      const btn = document.getElementById('loginSubmitBtn')
+      errEl.classList.add('hidden')
+      btn.disabled = true
+      btn.textContent = 'Đang đăng nhập...'
+      try {
+        const username = document.getElementById('loginUsername').value.trim()
+        const password = document.getElementById('loginPassword').value
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password }),
+        })
+        const data = await res.json()
+        if (!res.ok) {
+          errEl.textContent = data.error || 'Đăng nhập thất bại'
+          errEl.classList.remove('hidden')
+          return
+        }
+        currentAuthUser = data.user
+        document.getElementById('currentUserLabel').textContent = currentAuthUser.username
+        document.getElementById('loginPassword').value = ''
+        hideLoginOverlay()
+        await startEnsembleApp()
+      } catch (err) {
+        errEl.textContent = 'Lỗi kết nối tới server'
+        errEl.classList.remove('hidden')
+      } finally {
+        btn.disabled = false
+        btn.textContent = 'Đăng nhập'
+      }
+    })
+
+    document.getElementById('logoutBtn').addEventListener('click', async () => {
+      try { await fetch('/api/auth/logout', { method: 'POST' }) } catch {}
+      location.reload()
+    })
+
+    async function loadUsersList() {
+      const container = document.getElementById('usersListContainer')
+      if (!currentAuthUser || currentAuthUser.role !== 'admin') return
+      try {
+        const res = await fetch('/api/auth/users')
+        if (!res.ok) return
+        const data = await res.json()
+        const users = data.users || []
+        container.innerHTML = users.map(u => {
+          const isSelf = u.username === currentAuthUser.username
+          const roleBadge = u.role === 'admin'
+            ? '<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-semibold">admin</span>'
+            : '<span class="px-1.5 py-0.5 rounded bg-slate-700 text-slate-300 text-[10px]">user</span>'
+          return `
+            <div class="flex items-center justify-between px-3 py-2 rounded-lg bg-slate-900/80 border border-slate-800 text-xs">
+              <div class="flex items-center space-x-2">
+                <span class="font-semibold text-slate-200">${escapeHtml(u.username)}</span>
+                ${roleBadge}
+                ${isSelf ? '<span class="text-[10px] text-emerald-400">(Bạn)</span>' : ''}
+              </div>
+              <button
+                type="button"
+                onclick="handleDeleteUser('${escapeHtml(u.username)}')"
+                ${isSelf ? 'disabled title="Không thể xóa tài khoản đang đăng nhập"' : 'title="Xóa user này"'}
+                class="px-2 py-1 rounded text-[11px] ${isSelf ? 'text-slate-600 cursor-not-allowed' : 'text-rose-400 hover:bg-rose-950/60 hover:text-rose-300 cursor-pointer'}"
+              >🗑️ Xóa</button>
+            </div>
+          `
+        }).join('')
+      } catch {}
+    }
+
+    window.handleDeleteUser = async (username) => {
+      if (!confirm(`Xóa tài khoản "${username}"?`)) return
+      const msgEl = document.getElementById('userMgmtMsg')
+      try {
+        const res = await fetch(`/api/auth/users/${encodeURIComponent(username)}`, { method: 'DELETE' })
+        const data = await res.json()
+        if (!res.ok) {
+          msgEl.textContent = data.error || 'Không thể xóa user'
+          msgEl.className = 'text-xs text-rose-400 mt-2'
+          return
+        }
+        msgEl.textContent = `Đã xóa tài khoản "${username}"`
+        msgEl.className = 'text-xs text-emerald-400 mt-2'
+        await loadUsersList()
+      } catch {
+        msgEl.textContent = 'Lỗi kết nối'
+        msgEl.className = 'text-xs text-rose-400 mt-2'
+      }
+    }
+
+    document.getElementById('openAccountModalBtn').addEventListener('click', async () => {
+      document.getElementById('accountModal').classList.remove('hidden')
+      document.getElementById('changePassMsg').textContent = ''
+      document.getElementById('userMgmtMsg').textContent = ''
+      const isAdmin = currentAuthUser && currentAuthUser.role === 'admin'
+      document.getElementById('userManagementSection').classList.toggle('hidden', !isAdmin)
+      if (isAdmin) await loadUsersList()
+    })
+
+    document.getElementById('closeAccountModalBtn').addEventListener('click', () => {
+      document.getElementById('accountModal').classList.add('hidden')
+    })
+
+    document.getElementById('changePasswordForm').addEventListener('submit', async (e) => {
+      e.preventDefault()
+      const msgEl = document.getElementById('changePassMsg')
+      const oldPassword = document.getElementById('oldPasswordInput').value
+      const newPassword = document.getElementById('newPasswordInput').value
+      const confirmPassword = document.getElementById('confirmPasswordInput').value
+      if (newPassword !== confirmPassword) {
+        msgEl.textContent = 'Mật khẩu xác nhận không khớp'
+        msgEl.className = 'text-xs text-rose-400 mt-2'
+        return
+      }
+      try {
+        const res = await fetch('/api/auth/change-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ oldPassword, newPassword }),
+        })
+        const data = await res.json()
+        if (!res.ok) {
+          msgEl.textContent = data.error || 'Đổi mật khẩu thất bại'
+          msgEl.className = 'text-xs text-rose-400 mt-2'
+          return
+        }
+        document.getElementById('changePasswordForm').reset()
+        msgEl.textContent = 'Đã đổi mật khẩu thành công!'
+        msgEl.className = 'text-xs text-emerald-400 mt-2'
+      } catch {
+        msgEl.textContent = 'Lỗi kết nối'
+        msgEl.className = 'text-xs text-rose-400 mt-2'
+      }
+    })
+
+    document.getElementById('addUserForm').addEventListener('submit', async (e) => {
+      e.preventDefault()
+      const msgEl = document.getElementById('userMgmtMsg')
+      const username = document.getElementById('newUsernameInput').value.trim()
+      const password = document.getElementById('newUserPasswordInput').value
+      const role = document.getElementById('newUserRoleSelect').value
+      try {
+        const res = await fetch('/api/auth/users', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password, role }),
+        })
+        const data = await res.json()
+        if (!res.ok) {
+          msgEl.textContent = data.error || 'Không thể thêm tài khoản'
+          msgEl.className = 'text-xs text-rose-400 mt-2'
+          return
+        }
+        document.getElementById('addUserForm').reset()
+        msgEl.textContent = `Đã tạo tài khoản "${username}"`
+        msgEl.className = 'text-xs text-emerald-400 mt-2'
+        await loadUsersList()
+      } catch {
+        msgEl.textContent = 'Lỗi kết nối'
+        msgEl.className = 'text-xs text-rose-400 mt-2'
+      }
+    })
+    }
+
     window.addEventListener('DOMContentLoaded', init)
   </script>
+
+  <!-- FOLDER PICKER MODAL -->
+  <div id="folderPickerModal" class="hidden fixed inset-0 z-[95] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-lg bg-[#111827] border border-slate-700 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[80vh]">
+      <div class="px-4 py-3 bg-[#0f172a] border-b border-slate-800 flex items-center justify-between">
+        <h3 class="text-sm font-bold text-slate-100 flex items-center space-x-2">
+          <span>📁</span>
+          <span>Chọn thư mục làm việc</span>
+        </h3>
+        <button id="closeFolderPickerBtn" type="button" class="text-slate-400 hover:text-white text-lg leading-none cursor-pointer">&times;</button>
+      </div>
+      <div class="p-4 space-y-3 flex-1 overflow-hidden flex flex-col">
+        <div id="folderPickerRoots" class="flex flex-wrap gap-1.5"></div>
+        <div class="flex items-center space-x-2 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5">
+          <button id="folderPickerUpBtn" type="button" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 cursor-pointer shrink-0">⬆️ Lên</button>
+          <span id="folderPickerCurrentPath" class="text-xs font-mono text-blue-300 truncate flex-1">/mnt/d/Projects</span>
+        </div>
+        <div id="folderPickerList" class="flex-1 overflow-y-auto divide-y divide-slate-800/40 border border-slate-800 rounded-lg bg-slate-950/60 p-1 min-h-[200px] max-h-[320px]"></div>
+      </div>
+      <div class="px-4 py-3 bg-[#0f172a] border-t border-slate-800 flex items-center justify-end space-x-2">
+        <button type="button" onclick="document.getElementById('folderPickerModal').classList.add('hidden')" class="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs cursor-pointer">Hủy</button>
+        <button id="folderPickerSelectBtn" type="button" class="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold cursor-pointer">✅ Chọn thư mục này</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- LOGIN OVERLAY -->
+  <div id="loginOverlay" class="hidden fixed inset-0 z-[100] bg-[#0b1120]/98 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-[#111827] border border-slate-700 rounded-2xl shadow-2xl p-6 space-y-5">
+      <div class="text-center space-y-1">
+        <div class="text-4xl">🤖</div>
+        <h2 class="text-xl font-bold bg-gradient-to-r from-blue-400 via-teal-300 to-indigo-400 bg-clip-text text-transparent">Ensemble</h2>
+        <p class="text-xs text-slate-400">Đăng nhập để truy cập hệ thống điều phối Agent</p>
+      </div>
+      <form id="loginForm" class="space-y-3.5">
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Tên đăng nhập</label>
+          <input id="loginUsername" type="text" required autocomplete="username" placeholder="admin" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500">
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Mật khẩu</label>
+          <input id="loginPassword" type="password" required autocomplete="current-password" placeholder="••••••" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500">
+        </div>
+        <div id="loginError" class="hidden text-xs text-rose-400 bg-rose-950/50 border border-rose-800/60 rounded-lg px-3 py-2"></div>
+        <button id="loginSubmitBtn" type="submit" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-semibold text-sm py-2.5 rounded-lg transition shadow cursor-pointer">Đăng nhập</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ACCOUNT & USER MANAGEMENT MODAL -->
+  <div id="accountModal" class="hidden fixed inset-0 z-[90] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-lg bg-[#111827] border border-slate-700 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div class="px-5 py-3.5 bg-[#0f172a] border-b border-slate-800 flex items-center justify-between">
+        <h3 class="text-sm font-bold text-slate-100 flex items-center space-x-2">
+          <span>👤</span>
+          <span>Tài khoản & Phân quyền</span>
+        </h3>
+        <button id="closeAccountModalBtn" type="button" class="text-slate-400 hover:text-white text-lg leading-none cursor-pointer">&times;</button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-6">
+        <!-- Change Password -->
+        <div class="space-y-3">
+          <h4 class="text-xs font-semibold uppercase tracking-wider text-blue-400">🔑 Đổi mật khẩu</h4>
+          <form id="changePasswordForm" class="space-y-2.5">
+            <input id="oldPasswordInput" type="password" required placeholder="Mật khẩu hiện tại" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-100 focus:outline-none focus:ring-1 focus:ring-blue-500">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <input id="newPasswordInput" type="password" required minlength="4" placeholder="Mật khẩu mới (>= 4 ký tự)" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-100 focus:outline-none focus:ring-1 focus:ring-blue-500">
+              <input id="confirmPasswordInput" type="password" required minlength="4" placeholder="Nhập lại mật khẩu mới" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-100 focus:outline-none focus:ring-1 focus:ring-blue-500">
+            </div>
+            <button type="submit" class="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold rounded-lg transition cursor-pointer">Cập nhật mật khẩu</button>
+            <div id="changePassMsg" class="text-xs"></div>
+          </form>
+        </div>
+
+        <!-- User Management (Admin only) -->
+        <div id="userManagementSection" class="space-y-3 border-t border-slate-800 pt-4">
+          <h4 class="text-xs font-semibold uppercase tracking-wider text-emerald-400">👥 Quản lý User</h4>
+          <div id="usersListContainer" class="space-y-1.5 max-h-48 overflow-y-auto"></div>
+          <form id="addUserForm" class="grid grid-cols-1 sm:grid-cols-4 gap-2 pt-2">
+            <input id="newUsernameInput" type="text" required placeholder="Username" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:ring-1 focus:ring-emerald-500">
+            <input id="newUserPasswordInput" type="password" required minlength="4" placeholder="Mật khẩu" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:ring-1 focus:ring-emerald-500">
+            <select id="newUserRoleSelect" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:ring-1 focus:ring-emerald-500">
+              <option value="user">user</option>
+              <option value="admin">admin</option>
+            </select>
+            <button type="submit" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-lg px-3 py-1.5 transition cursor-pointer">+ Thêm</button>
+          </form>
+          <div id="userMgmtMsg" class="text-xs"></div>
+        </div>
+      </div>
+    </div>
+  </div>
 </body>
 </html>

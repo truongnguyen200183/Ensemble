@@ -10,13 +10,28 @@ import os from 'os'
 import nodePath from 'path'
 import { fileURLToPath } from 'url'
 const serverDir = nodePath.dirname(fileURLToPath(import.meta.url))
-import { deleteTeam, loadTeams, getTeam, updateTeam, appendMessage, getMessages } from './lib/ensemble-registry'
+import { deleteTeam, loadTeams, getTeam, updateTeam, appendMessage, getMessages, clearMessages } from './lib/ensemble-registry'
 import {
   createEnsembleTeam, getEnsembleTeam, listEnsembleTeams,
   getTeamFeed, sendTeamMessage, disbandTeam, reactivateTeam,
 } from './services/ensemble-service'
 import { getRuntime } from './lib/agent-runtime'
+import {
+  ensureAuthInitialized,
+  verifyCredentials,
+  createSessionToken,
+  verifySessionToken,
+  buildSessionCookie,
+  buildClearSessionCookie,
+  isLocalCliRequest,
+  listUsers,
+  createUser,
+  deleteUser,
+  changePassword,
+} from './lib/auth'
 import { v4 as uuidv4 } from 'uuid'
+
+ensureAuthInitialized()
 
 export interface ModelInfoDef {
   coreStrengths?: string[] | string
@@ -48,12 +63,7 @@ export const DEFAULT_MODELS: ModelDef[] = [
   // 1b. Orchestrator (Neon) (New)
   { id: 'gemini-pro-orchestrator-neon', name: 'Orchestrator (Neon)', group: 'Orchestrator (Neon)', desc: 'Chuyên điều phối tác tử thế hệ mới', layer: 'Tier 1' },
 
-  // 1c. Gemini 4 Argon
-  { id: 'gemini-4-argon-high', name: 'Gemini 4 Argon (High)', group: 'Gemini 4 Argon', desc: 'Tư duy cao nhất', layer: 'Tier 1' },
-  { id: 'gemini-4-argon-medium', name: 'Gemini 4 Argon (Medium)', group: 'Gemini 4 Argon', desc: 'Tư duy tiêu chuẩn', layer: 'Tier 2' },
-  { id: 'gemini-4-argon-low', name: 'Gemini 4 Argon (Low)', group: 'Gemini 4 Argon', desc: 'Nhanh & Nhẹ', layer: 'Tier 3' },
-
-  // 1d. Gemini 4 Hydrogen
+  // 1c. Gemini 4 Hydrogen
   { id: 'gemini-4-hydrogen-xhigh', name: 'Gemini 4 Hydrogen (XHigh)', group: 'Gemini 4 Hydrogen', desc: 'Siêu tư duy cực hạn (XHigh)', layer: 'Tier 1' },
   { id: 'gemini-4-hydrogen-high', name: 'Gemini 4 Hydrogen (High)', group: 'Gemini 4 Hydrogen', desc: 'Tư duy nâng cao', layer: 'Tier 1' },
   { id: 'gemini-4-hydrogen-medium', name: 'Gemini 4 Hydrogen (Medium)', group: 'Gemini 4 Hydrogen', desc: 'Cân bằng thế hệ mới', layer: 'Tier 2' },
@@ -80,12 +90,7 @@ export const DEFAULT_MODELS: ModelDef[] = [
   { id: 'cc-sonnet-medium', name: 'Claude Sonnet (Pro) (Medium)', group: 'Claude Sonnet (Pro)', desc: 'Claude Pro: Cân bằng & code chuẩn', layer: 'Tier 2' },
   { id: 'cc-sonnet-low', name: 'Claude Sonnet (Pro) (Low)', group: 'Claude Sonnet (Pro)', desc: 'Claude Pro: Tốc độ cao', layer: 'Tier 3' },
 
-  // 5. Gemini 3.8 Flash
-  { id: 'gemini-3.8-flash-high', name: 'Gemini 3.8 Flash (High)', group: 'Gemini 3.8 Flash', desc: 'Suy luận cao, dồi dào Quota', layer: 'Tier 2' },
-  { id: 'gemini-3.8-flash-medium', name: 'Gemini 3.8 Flash (Medium)', group: 'Gemini 3.8 Flash', desc: 'Đa phương thức, tốc độ cao', layer: 'Tier 3' },
-  { id: 'gemini-3.8-flash-low', name: 'Gemini 3.8 Flash (Low)', group: 'Gemini 3.8 Flash', desc: 'Siêu nhẹ, tiết kiệm token', layer: 'Tier 3' },
-
-  // 6. GPT-OSS 120B
+  // 5. GPT-OSS 120B
   { id: 'gpt-oss-120b-medium', name: 'GPT-OSS 120B (Medium)', group: 'GPT-OSS 120B', desc: 'Mô hình mã nguồn mở 120B', layer: 'Tier 4' },
 
   // 7. Ollama Local
@@ -132,8 +137,8 @@ export function registerAiderModelLimits(modelId: string) {
   try {
     const aid = modelId.startsWith('ollama/') ? modelId : `ollama/${modelId.replace(/^ollama-/, '')}`
     const metaPaths = [
-      nodePath.join(process.env.HOME || '/home/truong', '.aider.model.metadata.json'),
-      nodePath.join(process.env.HOME || '/home/truong', 'ensemble', '.aider.model.metadata.json'),
+      nodePath.join(process.env.HOME || os.homedir(), '.aider.model.metadata.json'),
+      nodePath.join(process.env.HOME || os.homedir(), 'ensemble', '.aider.model.metadata.json'),
       '/mnt/d/Ensemble/.aider.model.metadata.json',
       '/mnt/d/Ensemble/_original/.aider.model.metadata.json',
     ]
@@ -233,6 +238,7 @@ function buildCorsHeaders(origin?: string, host?: string): Record<string, string
 
   if (origin && isAllowedOrigin(origin, host)) {
     headers['Access-Control-Allow-Origin'] = origin
+    headers['Access-Control-Allow-Credentials'] = 'true'
   }
 
   return headers
@@ -331,6 +337,125 @@ const server = http.createServer(async (req, res) => {
     const isTeamPoll = method === 'GET' && /^\/api\/ensemble\/teams\/[^/]+(?:\/feed|\/agents-status)?$/.test(path)
     if (!isTeamPoll && isRateLimited(getClientIp(req))) {
       return json(res, { error: 'Rate limit exceeded' }, 429, origin)
+    }
+
+    // Auth endpoints
+    if (path === '/api/auth/me' && method === 'GET') {
+      const user = verifySessionToken(req)
+      if (!user) return json(res, { authenticated: false }, 200, origin, host)
+      return json(res, { authenticated: true, user }, 200, origin, host)
+    }
+
+    if (path === '/api/auth/login' && method === 'POST') {
+      let body: Record<string, unknown>
+      try {
+        body = JSON.parse(await readBody(req))
+      } catch {
+        return json(res, { error: 'Dữ liệu không hợp lệ' }, 400, origin, host)
+      }
+      const username = typeof body.username === 'string' ? body.username : ''
+      const password = typeof body.password === 'string' ? body.password : ''
+      const user = verifyCredentials(username, password)
+      if (!user) {
+        return json(res, { error: 'Sai tên đăng nhập hoặc mật khẩu' }, 401, origin, host)
+      }
+      const token = createSessionToken(user)
+      res.setHeader('Set-Cookie', buildSessionCookie(token, req))
+      return json(res, { success: true, user }, 200, origin, host)
+    }
+
+    if (path === '/api/auth/logout' && method === 'POST') {
+      res.setHeader('Set-Cookie', buildClearSessionCookie(req))
+      return json(res, { success: true }, 200, origin, host)
+    }
+
+    if (path === '/api/auth/change-password' && method === 'POST') {
+      const sessionUser = verifySessionToken(req)
+      if (!sessionUser) return json(res, { error: 'Unauthorized' }, 401, origin, host)
+      let body: Record<string, unknown>
+      try {
+        body = JSON.parse(await readBody(req))
+      } catch {
+        return json(res, { error: 'Dữ liệu không hợp lệ' }, 400, origin, host)
+      }
+      const oldPassword = typeof body.oldPassword === 'string' ? body.oldPassword : ''
+      const newPassword = typeof body.newPassword === 'string' ? body.newPassword : ''
+      const result = changePassword(sessionUser.username, oldPassword, newPassword)
+      if (!result.ok) return json(res, { error: result.error }, 400, origin, host)
+      return json(res, { success: true }, 200, origin, host)
+    }
+
+    if (path === '/api/auth/users') {
+      const sessionUser = verifySessionToken(req)
+      if (!sessionUser) return json(res, { error: 'Unauthorized' }, 401, origin, host)
+      if (sessionUser.role !== 'admin') return json(res, { error: 'Chỉ admin mới có quyền quản lý user' }, 403, origin, host)
+
+      if (method === 'GET') {
+        return json(res, { users: listUsers() }, 200, origin, host)
+      }
+      if (method === 'POST') {
+        let body: Record<string, unknown>
+        try {
+          body = JSON.parse(await readBody(req))
+        } catch {
+          return json(res, { error: 'Dữ liệu không hợp lệ' }, 400, origin, host)
+        }
+        const username = typeof body.username === 'string' ? body.username : ''
+        const password = typeof body.password === 'string' ? body.password : ''
+        const role = body.role === 'admin' ? 'admin' : 'user'
+        const result = createUser(username, password, role)
+        if (!result.ok) return json(res, { error: result.error }, 400, origin, host)
+        return json(res, { success: true, users: listUsers() }, 201, origin, host)
+      }
+    }
+
+    const userDeleteMatch = path.match(/^\/api\/auth\/users\/([^/]+)$/)
+    if (userDeleteMatch && method === 'DELETE') {
+      const sessionUser = verifySessionToken(req)
+      if (!sessionUser) return json(res, { error: 'Unauthorized' }, 401, origin, host)
+      if (sessionUser.role !== 'admin') return json(res, { error: 'Chỉ admin mới có quyền quản lý user' }, 403, origin, host)
+      const targetUsername = decodeURIComponent(userDeleteMatch[1])
+      const result = deleteUser(targetUsername, sessionUser.username)
+      if (!result.ok) return json(res, { error: result.error }, 400, origin, host)
+      return json(res, { success: true, users: listUsers() }, 200, origin, host)
+    }
+
+    // Require authentication for all other /api/* routes (allow local CLI on loopback without proxy/browser headers)
+    if (path.startsWith('/api/')) {
+      const sessionUser = verifySessionToken(req)
+      if (!sessionUser && !isLocalCliRequest(req)) {
+        return json(res, { error: 'Unauthorized' }, 401, origin, host)
+      }
+    }
+
+    // Directory browser for Folder Picker: GET /api/fs/list?path=...
+    if (path === '/api/fs/list' && method === 'GET') {
+      const homeDir = process.env.HOME || os.homedir()
+      const defaultDir = fs.existsSync('/mnt/d/Projects') ? '/mnt/d/Projects' : homeDir
+      const requested = (url.searchParams.get('path') || '').trim() || defaultDir
+      const targetPath = nodePath.resolve(requested)
+
+      if (!fs.existsSync(targetPath)) {
+        return json(res, { error: `Thư mục không tồn tại: ${targetPath}` }, 404, origin, host)
+      }
+
+      try {
+        const entries = fs.readdirSync(targetPath, { withFileTypes: true })
+        const dirs = entries
+          .filter(d => d.isDirectory() && !d.name.startsWith('.'))
+          .map(d => ({ name: d.name, path: nodePath.join(targetPath, d.name) }))
+          .sort((a, b) => a.name.localeCompare(b.name))
+        const parentPath = targetPath === '/' ? null : nodePath.dirname(targetPath)
+        const roots = [
+          { label: 'Projects (D:)', path: '/mnt/d/Projects' },
+          { label: 'Ổ D:', path: '/mnt/d' },
+          { label: 'Ổ C:', path: '/mnt/c' },
+          { label: 'Home (~)', path: homeDir },
+        ].filter(r => fs.existsSync(r.path))
+        return json(res, { currentPath: targetPath, parentPath, dirs, roots }, 200, origin, host)
+      } catch (err) {
+        return json(res, { error: 'Không thể đọc thư mục này' }, 403, origin, host)
+      }
     }
 
     // List teams / Create team
@@ -544,7 +669,7 @@ const server = http.createServer(async (req, res) => {
       if (!task) {
         return json(res, { error: 'Nội dung nhiệm vụ không được để trống' }, 400, origin)
       }
-      const workingDir = ((body.workingDirectory || body.cwd || '') as string).trim() || process.env.HOME || '/home/truong'
+      const workingDir = ((body.workingDirectory || body.cwd || '') as string).trim() || process.env.HOME || os.homedir()
       const template = ((body.template || body.templateName || '') as string).trim()
 
       const scriptCandidates = [
@@ -617,6 +742,54 @@ const server = http.createServer(async (req, res) => {
       if (result.error) return json(res, { error: result.error }, result.status, origin)
       return json(res, result.data, result.status, origin)
     }
+    if (feedMatch && method === 'DELETE') {
+      const team = getTeam(feedMatch[1])
+      if (!team) return json(res, { error: 'Team not found' }, 404, origin)
+      clearMessages(feedMatch[1])
+      const runtime = getRuntime()
+      const clearedCli: string[] = []
+      for (const ag of team.agents || []) {
+        const sessionName = `${team.name}-${ag.name}`
+        try {
+          if (await runtime.sessionExists(sessionName)) {
+            await runtime.sendKeys(sessionName, '/clear', { literal: true, enter: true, agentInput: true })
+            clearedCli.push(ag.name)
+          }
+        } catch {}
+      }
+      return json(res, { success: true, clearedCli }, 200, origin)
+    }
+
+    // Compact team agents CLI context: POST /api/ensemble/teams/:id/compact
+    const compactMatch = path.match(/^\/api\/ensemble\/teams\/([^/]+)\/compact$/)
+    if (compactMatch && method === 'POST') {
+      const teamId = compactMatch[1]
+      const team = getTeam(teamId)
+      if (!team) return json(res, { error: 'Team not found' }, 404, origin)
+      const runtime = getRuntime()
+      const compacted: string[] = []
+      for (const ag of team.agents || []) {
+        const sessionName = `${team.name}-${ag.name}`
+        try {
+          if (await runtime.sessionExists(sessionName)) {
+            await runtime.sendKeys(sessionName, '/compact', { literal: true, enter: true, agentInput: true })
+            compacted.push(ag.name)
+          }
+        } catch {}
+      }
+      if (compacted.length > 0) {
+        appendMessage(teamId, {
+          id: uuidv4(),
+          teamId,
+          from: 'ensemble',
+          to: 'team',
+          type: 'chat',
+          timestamp: new Date().toISOString(),
+          content: `🗜️ Đã gửi lệnh \`/compact\` (nén ngữ cảnh) tới: **${compacted.join(', ')}**.`,
+        })
+      }
+      return json(res, { success: true, compacted }, 200, origin)
+    }
 
     // Rename team: POST /api/ensemble/teams/:id/rename
     const renameMatch = path.match(/^\/api\/ensemble\/teams\/([^/]+)\/rename$/)
@@ -632,7 +805,13 @@ const server = http.createServer(async (req, res) => {
       if (!newName) {
         return json(res, { error: 'Tên phiên không được để trống' }, 400, origin)
       }
-      const updated = updateTeam(teamId, { description: newName })
+      const patch: Record<string, unknown> = { description: newName }
+      if (typeof body.notes === 'string') patch.notes = body.notes.trim() || undefined
+      if (typeof body.rules === 'string') patch.rules = body.rules.trim() || undefined
+      if (typeof body.workingDirectory === 'string' && body.workingDirectory.trim()) {
+        patch.workingDirectory = body.workingDirectory.trim()
+      }
+      const updated = updateTeam(teamId, patch)
       if (!updated) return json(res, { error: 'Team not found' }, 404, origin)
       return json(res, { success: true, team: updated }, 200, origin)
     }
@@ -689,30 +868,75 @@ const server = http.createServer(async (req, res) => {
           }
         }
 
-        // Kill tmux sessions for agents whose model (program) or host changed so they respawn with the new CLI
+        // Detect model/host changes: use live /model command when staying on the same CLI family (agy or claude),
+        // otherwise kill and respawn with the new CLI.
+        const getCliFamily = (prog: string): 'claude' | 'ollama' | 'agy' => {
+          const p = prog.trim().toLowerCase()
+          if (p.startsWith('cc-') || p === 'claude' || p === 'claude-smart') return 'claude'
+          if (p.startsWith('ollama') || p.startsWith('deepseek')) return 'ollama'
+          return 'agy'
+        }
+        const toSlashModelArg = (prog: string, family: 'claude' | 'ollama' | 'agy'): string => {
+          if (family === 'claude') {
+            if (prog.toLowerCase().includes('opus')) return 'opus'
+            if (prog.toLowerCase().includes('sonnet')) return 'sonnet'
+          }
+          return prog
+        }
+
         const changedAgents = updatedAgents.filter(up => {
           const prev = previousAgents.find(p => p.name.toLowerCase() === up.name.toLowerCase())
           return prev && (prev.program.trim().toLowerCase() !== up.program.trim().toLowerCase() || prev.hostId !== up.hostId)
         })
 
+        const respawnAgents: typeof changedAgents = []
         if (changedAgents.length > 0) {
           const runtime = getRuntime()
           for (const ch of changedAgents) {
+            const prev = previousAgents.find(p => p.name.toLowerCase() === ch.name.toLowerCase())!
             const sessionName = `${team.name}-${ch.name}`
-            try {
-              await runtime.killSession(sessionName)
-            } catch (err) {
-              console.warn(`[Agents] Could not kill session ${sessionName}:`, err)
+            const prevFamily = getCliFamily(prev.program)
+            const nextFamily = getCliFamily(ch.program)
+            let switchedLive = false
+
+            if (prev.hostId === ch.hostId && prevFamily === nextFamily && (nextFamily === 'agy' || nextFamily === 'claude')) {
+              try {
+                if (await runtime.sessionExists(sessionName)) {
+                  const slashArg = toSlashModelArg(ch.program, nextFamily)
+                  await runtime.sendKeys(sessionName, `/model ${slashArg}`, { literal: true, enter: true, agentInput: true })
+                  switchedLive = true
+                  appendMessage(teamId, {
+                    id: uuidv4(),
+                    teamId,
+                    from: 'ensemble',
+                    to: 'team',
+                    type: 'chat',
+                    timestamp: new Date().toISOString(),
+                    content: `🔄 Tác tử **${ch.name}** đã đổi model sang **${ch.program}** bằng lệnh \`/model ${slashArg}\` (giữ nguyên ngữ cảnh).`,
+                  })
+                }
+              } catch (err) {
+                console.warn(`[Agents] Live /model switch failed for ${sessionName}, will respawn:`, err)
+              }
             }
-            appendMessage(teamId, {
-              id: uuidv4(),
-              teamId,
-              from: 'ensemble',
-              to: 'team',
-              type: 'chat',
-              timestamp: new Date().toISOString(),
-              content: `🔄 Tác tử **${ch.name}** đã được đổi mô hình sang **${ch.program}**. Đang khởi động lại tiến trình với CLI tương ứng...`,
-            })
+
+            if (!switchedLive) {
+              respawnAgents.push(ch)
+              try {
+                await runtime.killSession(sessionName)
+              } catch (err) {
+                console.warn(`[Agents] Could not kill session ${sessionName}:`, err)
+              }
+              appendMessage(teamId, {
+                id: uuidv4(),
+                teamId,
+                from: 'ensemble',
+                to: 'team',
+                type: 'chat',
+                timestamp: new Date().toISOString(),
+                content: `🔄 Tác tử **${ch.name}** đã được đổi mô hình sang **${ch.program}**. Đang khởi động lại tiến trình với CLI tương ứng...`,
+              })
+            }
           }
         }
 
@@ -745,11 +969,11 @@ const server = http.createServer(async (req, res) => {
 
         const updated = updateTeam(teamId, { agents: updatedAgents })
 
-        // If team is active and new agents were added OR existing agents had their model/host changed, spin them up
+        // If team is active and new agents were added OR existing agents need respawn (CLI/host changed), spin them up
         if (team.status === 'active') {
           const prevNames = new Set(previousAgents.map(a => a.name.toLowerCase()))
           const newlyAdded = updatedAgents.filter(a => !prevNames.has(a.name.toLowerCase()))
-          if (newlyAdded.length > 0 || changedAgents.length > 0) {
+          if (newlyAdded.length > 0 || respawnAgents.length > 0) {
             await reactivateTeam(teamId)
           }
         }
@@ -921,7 +1145,7 @@ const server = http.createServer(async (req, res) => {
     // Model configuration: /api/ensemble/model-config
     if (path === '/api/ensemble/model-config') {
       const agentsPath = nodePath.join(serverDir, 'agents.json')
-      const exhaustedFile = nodePath.join(process.env.HOME || '/home/truong', '.ensemble', 'exhausted-models.txt')
+      const exhaustedFile = nodePath.join(process.env.HOME || os.homedir(), '.ensemble', 'exhausted-models.txt')
 
       const availableModels = loadModelsConfig(serverDir)
 
@@ -949,9 +1173,9 @@ const server = http.createServer(async (req, res) => {
         return json(res, {
           availableModels,
           roles: {
-            lead: getModel('agy') || 'gemini-4-argon-low',
-            worker: 'gemini-3.8-flash-low',
-            reviewer: 'gemini-4-argon-low',
+            lead: getModel('agy') || 'gemini-4-hydrogen-medium',
+            worker: 'gemini-4-neon-low',
+            reviewer: 'gemini-4-neon-medium',
           },
           exhaustedModels: exhausted,
         }, 200, origin)

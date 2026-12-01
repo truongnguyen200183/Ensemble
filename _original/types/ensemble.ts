@@ -2,6 +2,8 @@ export interface EnsembleTeam {
   id: string
   name: string
   description: string
+  notes?: string
+  rules?: string
   status: 'forming' | 'active' | 'paused' | 'completed' | 'disbanded' | 'failed'
   agents: EnsembleTeamAgent[]
   createdBy: string
@@ -53,6 +55,8 @@ export interface EnsembleMessage {
 export interface CreateTeamRequest {
   name: string
   description: string
+  notes?: string
+  rules?: string
   agents?: Array<{
     program: string
     name?: string

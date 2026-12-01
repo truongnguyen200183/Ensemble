@@ -7,6 +7,7 @@
 import { v4 as uuidv4 } from 'uuid'
 import path from 'path'
 import fs from 'fs'
+import os from 'os'
 import { fileURLToPath } from 'url'
 import { readEnsembleConfig } from './ensemble-config'
 import { getRuntime } from './agent-runtime'
@@ -96,7 +97,7 @@ export async function spawnLocalAgent(options: SpawnAgentOptions): Promise<Spawn
       path.join(__dirname, '..', 'models.json'),
       path.join(__dirname, '..', '..', 'models.json'),
       '/mnt/d/Ensemble/models.json',
-      '/home/truong/ensemble/models.json',
+      path.join(process.env.HOME || os.homedir(), 'ensemble', 'models.json'),
     ]
     for (const c of candidates) {
       if (fs.existsSync(c)) {
