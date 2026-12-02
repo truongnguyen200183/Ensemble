@@ -1322,15 +1322,11 @@
       const busyEl = document.getElementById('busyAgentCount')
       if (busyEl) busyEl.textContent = `${busyCount} Bận`
 
-      // Auto-sync team status if agents are alive or backend reports active
+      // Sync team status strictly from backend's authoritative teamStatus (avoid flip-flopping on disband)
       const currentTeam = teamsList.find(t => t.id === currentTeamId)
-      if (currentTeam) {
-        if (teamStatus === 'active' || activeCount > 0) {
-          if (currentTeam.status !== 'active') {
-            currentTeam.status = 'active'
-            updateSelectedSessionUI()
-          }
-        }
+      if (currentTeam && teamStatus && currentTeam.status !== teamStatus) {
+        currentTeam.status = teamStatus
+        updateSelectedSessionUI()
       }
 
       if (agents.length === 0) {

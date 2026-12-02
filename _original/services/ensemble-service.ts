@@ -1430,12 +1430,39 @@ export async function writeDisbandSummary(
   console.log(`[Ensemble] Summary written to ${summaryFile}`)
 }
 
+function scheduleForceStopAgents(teamName: string, agents: EnsembleTeam['agents']): void {
+  const localAgents = agents.filter(a => a.status !== 'replaced' && (!a.hostId || isSelf(a.hostId)))
+  if (localAgents.length === 0) return
+
+  const sweep = async () => {
+    const runtime = getRuntime()
+    await Promise.all(
+      localAgents.map(async (agent) => {
+        const sessionName = `${teamName}-${agent.name}`
+        try {
+          if (await runtime.sessionExists(sessionName)) {
+            await runtime.killSession(sessionName)
+            console.log(`[Ensemble] Force-stopped lingering tmux session: ${sessionName}`)
+          }
+        } catch { /* already terminated */ }
+      })
+    )
+  }
+
+  for (const delayMs of [2000, 5000]) {
+    const timer = setTimeout(() => { void sweep() }, delayMs)
+    if (typeof timer.unref === 'function') timer.unref()
+  }
+}
+
 export async function disbandTeam(teamId: string, failureReason?: string, finishStatus?: 'ok' | 'failed' | 'stopped'): Promise<ServiceResult<{ team: EnsembleTeam }>> {
   const team = getTeam(teamId)
   if (!team) return { error: 'Team not found', status: 404 }
 
   if (team.status === 'disbanded') return { data: { team }, status: 200 }
   stopTeamReplacements(teamId)
+  // Mark disbanded immediately so concurrent status polls never flip back to active
+  updateTeam(teamId, { status: 'disbanded', completedAt: new Date().toISOString() })
 
   // Write summary before killing sessions so the Claude Code session can present it
   await writeDisbandSummary(teamId, failureReason ? { failureReason } : {})
@@ -1451,24 +1478,29 @@ export async function disbandTeam(teamId: string, failureReason?: string, finish
       })
   )
 
-  for (const agent of team.agents) {
-    if (agent.status !== 'replaced') {
-      appendMessage(teamId, {
-        id: uuidv4(), teamId, from: 'ensemble', to: 'team',
-        content: `${agent.name} has left #${team.name}`,
-        type: 'chat', timestamp: new Date().toISOString(),
-      })
+  await Promise.all(
+    team.agents
+      .filter(agent => agent.status !== 'replaced')
+      .map(async (agent) => {
+        appendMessage(teamId, {
+          id: uuidv4(), teamId, from: 'ensemble', to: 'team',
+          content: `${agent.name} has left #${team.name}`,
+          type: 'chat', timestamp: new Date().toISOString(),
+        })
 
-      try {
-        if (agent.hostId && !isSelf(agent.hostId)) {
-          const host = getHostById(agent.hostId)
-          if (host && agent.agentId) await killRemoteAgent(host.url, agent.agentId)
-        } else {
-          await killLocalAgent(`${team.name}-${agent.name}`)
-        }
-      } catch { /* session may already be gone */ }
-    }
-  }
+        try {
+          if (agent.hostId && !isSelf(agent.hostId)) {
+            const host = getHostById(agent.hostId)
+            if (host && agent.agentId) await killRemoteAgent(host.url, agent.agentId)
+          } else {
+            await killLocalAgent(`${team.name}-${agent.name}`)
+          }
+        } catch { /* session may already be gone */ }
+      })
+  )
+
+  // Background force-stop task: sweep after 2s and 5s in case any agent session lingered
+  scheduleForceStopAgents(team.name, team.agents)
 
   const agentsWithWorktrees = team.agents.filter(
     a => a.status !== 'replaced' && a.worktreePath && a.worktreeBranch && (!a.hostId || isSelf(a.hostId))
