@@ -875,6 +875,9 @@
             </div>
           </div>
 
+          <!-- Tier Tabs -->
+          <div id="quotaTierTabs" class="flex flex-wrap items-center gap-1.5 border-b border-slate-700/70 pb-2"></div>
+
           <!-- Danh sách Model hiển thị mỗi Model 1 dòng -->
           <div id="quotaStatusList" class="flex flex-col space-y-2 text-[11px] max-h-96 overflow-y-auto pr-1">
           </div>
@@ -3021,13 +3024,35 @@
         return html
       }
 
-      // 2. Render Quota status list (Mỗi Model 1 dòng theo yêu cầu)
+      // 2. Render Quota status list with Tier tabs (Tier 1, Tier 2, Tier 3, Tier 4)
       try {
+        const tabsEl = document.getElementById('quotaTierTabs')
         const quotaList = document.getElementById('quotaStatusList')
         if (quotaList) {
-          quotaList.innerHTML = ''
           const modelsToRender = (availableModels && availableModels.length > 0) ? availableModels : []
-          modelsToRender.forEach(m => {
+          if (!window.activeQuotaTierTab) window.activeQuotaTierTab = 'ALL'
+          const tierOrder = ['ALL', 'Tier 1', 'Tier 2', 'Tier 3', 'Tier 4']
+          if (tabsEl) {
+            tabsEl.innerHTML = tierOrder.map(t => {
+              const count = t === 'ALL'
+                ? modelsToRender.length
+                : modelsToRender.filter(m => (m.layer || inferLayer(m.id, m.group) || 'Tier 2') === t).length
+              const active = window.activeQuotaTierTab === t
+              const label = t === 'ALL' ? 'Tất cả' : t
+              return `<button type="button" onclick="window.setQuotaTierTab('${t}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer border ${active ? 'bg-blue-600 text-white border-blue-500 shadow-sm' : 'bg-slate-900/80 text-slate-300 border-slate-700 hover:bg-slate-800'}">${label} <span class="opacity-75 font-mono">(${count})</span></button>`
+            }).join('')
+          }
+
+          quotaList.innerHTML = ''
+          const filteredModels = window.activeQuotaTierTab === 'ALL'
+            ? modelsToRender
+            : modelsToRender.filter(m => (m.layer || inferLayer(m.id, m.group) || 'Tier 2') === window.activeQuotaTierTab)
+
+          if (filteredModels.length === 0) {
+            quotaList.innerHTML = `<div class="text-center text-slate-500 py-6 text-xs">Không có mô hình nào trong ${escapeHtml(window.activeQuotaTierTab)}.</div>`
+          }
+
+          filteredModels.forEach(m => {
             const isExhausted = (exhaustedModels || []).includes(m.id)
             const layer = m.layer || inferLayer(m.id, m.group) || 'Tier 2'
             const item = document.createElement('div')
@@ -3059,6 +3084,11 @@
       } catch (err) {
         console.warn('Error rendering quotaList:', err)
       }
+    }
+
+    window.setQuotaTierTab = (tier) => {
+      window.activeQuotaTierTab = tier
+      if (modelConfigData) renderModelConfigUI(modelConfigData)
     }
 
     function inferLayer(id, group) {
@@ -3953,6 +3983,99 @@
       { name: 'Worker', role: 'WORKER', program: 'gemini-3.8-flash-medium', icon: '⚡', color: 'blue' }
     ]
 
+    function getAvailableModelsList() {
+      return (modelConfigData && modelConfigData.availableModels && modelConfigData.availableModels.length > 0)
+        ? modelConfigData.availableModels
+        : []
+    }
+
+    function renderAgentModelPicker(pickerId, currentProg, selectCallbackName, idx) {
+      const models = getAvailableModelsList()
+      const exhausted = modelConfigData?.exhaustedModels || []
+      const selected = models.find(m => m.id === currentProg)
+      const selectedLabel = selected ? selected.name : (currentProg || 'Chọn model...')
+      const selectedTier = selected ? (selected.layer || inferLayer(selected.id, selected.group) || 'Tier 2') : 'Tier 1'
+
+      const tiers = ['Tier 1', 'Tier 2', 'Tier 3', 'Tier 4']
+      const tierGroups = {}
+      tiers.forEach(t => { tierGroups[t] = [] })
+      models.forEach(m => {
+        const t = tiers.includes(m.layer) ? m.layer : 'Tier 4'
+        tierGroups[t].push(m)
+      })
+
+      const tiersHtml = tiers.map(tier => {
+        const list = tierGroups[tier]
+        if (!list || list.length === 0) return ''
+        const isOpen = tier === selectedTier
+        const tierKey = tier.replace(/\s+/g, '')
+        const itemsHtml = list.map(m => {
+          const isSel = m.id === currentProg
+          const isEx = exhausted.includes(m.id)
+          return `
+            <button type="button" onclick="${selectCallbackName}(${idx}, '${escapeHtml(m.id)}')" class="w-full text-left px-2.5 py-1.5 rounded-lg text-[11px] flex items-center justify-between gap-2 transition cursor-pointer ${isSel ? 'bg-blue-600/30 text-blue-200 border border-blue-500/50' : 'hover:bg-slate-800 text-slate-200'}">
+              <div class="min-w-0">
+                <div class="font-medium truncate">${escapeHtml(m.name)}${isEx ? ' 🚫' : ''}</div>
+                ${m.desc ? `<div class="text-[10px] text-slate-400 truncate">${escapeHtml(m.desc)}</div>` : ''}
+              </div>
+              ${isSel ? '<span class="text-blue-400 font-bold shrink-0">✓</span>' : ''}
+            </button>
+          `
+        }).join('')
+
+        return `
+          <div class="border border-slate-800 rounded-lg overflow-hidden bg-slate-900/50">
+            <button type="button" onclick="window.togglePickerTier('${pickerId}', '${tierKey}', event)" class="w-full px-2.5 py-1.5 bg-slate-800/80 hover:bg-slate-800 flex items-center justify-between text-xs font-semibold text-slate-200 cursor-pointer">
+              <span class="flex items-center space-x-1.5">
+                <span class="px-1.5 py-0.5 rounded text-[10px] border ${getLayerBadgeClass(tier)}">${tier}</span>
+                <span class="text-[11px] text-slate-400 font-mono">(${list.length})</span>
+              </span>
+              <span id="${pickerId}-arrow-${tierKey}" class="text-[10px] text-slate-400">${isOpen ? '▼' : '▶'}</span>
+            </button>
+            <div id="${pickerId}-list-${tierKey}" class="${isOpen ? '' : 'hidden'} p-1 space-y-0.5">
+              ${itemsHtml}
+            </div>
+          </div>
+        `
+      }).join('')
+
+      return `
+        <div class="relative model-picker-wrap">
+          <button type="button" onclick="window.toggleModelPicker('${pickerId}', event)" class="w-full bg-slate-900 border border-slate-700 hover:border-slate-500 rounded px-2 py-1.5 text-xs text-slate-100 flex items-center justify-between gap-1 cursor-pointer text-left">
+            <span class="truncate font-medium">${escapeHtml(selectedLabel)}</span>
+            <span class="text-[10px] text-slate-400 shrink-0">▼</span>
+          </button>
+          <div id="${pickerId}" class="model-picker-panel hidden absolute left-0 top-full mt-1 w-80 sm:w-96 max-h-72 overflow-y-auto bg-[#0f172a] border border-slate-600 rounded-xl shadow-2xl z-[80] p-1.5 space-y-1.5">
+            ${tiersHtml}
+          </div>
+        </div>
+      `
+    }
+
+    window.toggleModelPicker = (pickerId, ev) => {
+      if (ev) ev.stopPropagation()
+      const panel = document.getElementById(pickerId)
+      if (!panel) return
+      const wasHidden = panel.classList.contains('hidden')
+      document.querySelectorAll('.model-picker-panel').forEach(el => el.classList.add('hidden'))
+      if (wasHidden) panel.classList.remove('hidden')
+    }
+
+    window.togglePickerTier = (pickerId, tierKey, ev) => {
+      if (ev) ev.stopPropagation()
+      const listEl = document.getElementById(`${pickerId}-list-${tierKey}`)
+      const arrowEl = document.getElementById(`${pickerId}-arrow-${tierKey}`)
+      if (!listEl) return
+      const nowHidden = listEl.classList.toggle('hidden')
+      if (arrowEl) arrowEl.textContent = nowHidden ? '▶' : '▼'
+    }
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.model-picker-wrap')) {
+        document.querySelectorAll('.model-picker-panel').forEach(el => el.classList.add('hidden'))
+      }
+    })
+
     function renderAgentProgramOptions(currentProg) {
       const fallbackModels = [
         { id: 'gemini-4-neon-xhigh', name: 'Gemini 4 Neon (XHigh)', group: 'Gemini 4 Neon' },
@@ -4056,21 +4179,12 @@
               <div class="sm:col-span-3">
                 <label class="block text-[10px] text-slate-400 font-medium mb-0.5">Vai trò (Role)</label>
                 <select onchange="updateNewTaskAgentItem(${idx}, 'role', this.value)" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-xs text-slate-100 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer">
-                  <option value="LEAD" ${ag.role.toUpperCase() === 'LEAD' ? 'selected' : ''}>👑 LEAD (Trưởng nhóm)</option>
-                  <option value="WORKER" ${ag.role.toUpperCase() === 'WORKER' ? 'selected' : ''}>⚡ WORKER (Thực thi)</option>
-                  <option value="REVIEWER" ${ag.role.toUpperCase() === 'REVIEWER' ? 'selected' : ''}>🔍 REVIEWER (Phản biện)</option>
-                  <option value="CRITIC" ${ag.role.toUpperCase() === 'CRITIC' ? 'selected' : ''}>🧐 CRITIC (Đánh giá lỗi)</option>
-                  <option value="ARCHITECT" ${ag.role.toUpperCase() === 'ARCHITECT' ? 'selected' : ''}>📐 ARCHITECT (Kiến trúc)</option>
-                  <option value="DEVELOPER" ${ag.role.toUpperCase() === 'DEVELOPER' ? 'selected' : ''}>💻 DEVELOPER (Lập trình)</option>
-                  <option value="TESTER" ${ag.role.toUpperCase() === 'TESTER' ? 'selected' : ''}>🧪 TESTER (Kiểm thử)</option>
-                  <option value="RESEARCHER" ${ag.role.toUpperCase() === 'RESEARCHER' ? 'selected' : ''}>🔬 RESEARCHER (Nghiên cứu)</option>
+                  ${renderAgentRoleOptions(ag.role)}
                 </select>
               </div>
               <div class="sm:col-span-3">
                 <label class="block text-[10px] text-slate-400 font-medium mb-0.5">Chương trình / Model</label>
-                <select onchange="updateNewTaskAgentItem(${idx}, 'program', this.value)" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-xs text-slate-100 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer">
-                  ${renderAgentProgramOptions(ag.program)}
-                </select>
+                ${renderAgentModelPicker(`new-agent-picker-${idx}`, ag.program, 'updateNewTaskAgentItemProgram', idx)}
               </div>
               <div class="sm:col-span-1">
                 <label class="block text-[10px] text-slate-400 font-medium mb-0.5">Icon</label>
@@ -4101,20 +4215,53 @@
       })
     }
 
+    const ROLE_PRESETS = [
+      { key: 'LEAD', label: '👑 LEAD (Trưởng nhóm)', name: 'Lead', icon: '👑', color: 'amber', instruction: 'Lập kế hoạch tổng thể, phân công nhiệm vụ, điều phối nhóm và tổng hợp kết quả' },
+      { key: 'ARCHITECT', label: '📐 ARCHITECT (Kiến trúc)', name: 'Architect', icon: '📐', color: 'indigo', instruction: 'Thiết kế kiến trúc hệ thống, cấu trúc dữ liệu, API và định hướng kỹ thuật' },
+      { key: 'REVIEWER', label: '🔍 REVIEWER (Phản biện)', name: 'Reviewer', icon: '🔍', color: 'purple', instruction: 'Rà soát code, phản biện giải pháp, kiểm tra bảo mật và đảm bảo chất lượng' },
+      { key: 'CRITIC', label: '🧐 CRITIC (Đánh giá lỗi)', name: 'Critic', icon: '🧐', color: 'rose', instruction: 'Tìm lỗ hổng logic, edge-case, rủi ro bảo mật và phản biện chéo' },
+      { key: 'DEVELOPER', label: '💻 DEVELOPER (Lập trình)', name: 'Developer', icon: '💻', color: 'blue', instruction: 'Triển khai tính năng, viết code sạch và sửa lỗi theo kế hoạch được giao' },
+      { key: 'WORKER', label: '⚡ WORKER (Thực thi)', name: 'Worker', icon: '⚡', color: 'blue', instruction: 'Thực thi các bước nhiệm vụ được giao và báo cáo chi tiết tiến độ' },
+      { key: 'TESTER', label: '🧪 TESTER (Kiểm thử)', name: 'Tester', icon: '🧪', color: 'emerald', instruction: 'Viết test, kiểm thử chức năng, phát hiện lỗi và xác minh kết quả sửa lỗi' },
+      { key: 'RESEARCHER', label: '🔬 RESEARCHER (Nghiên cứu)', name: 'Researcher', icon: '🔬', color: 'cyan', instruction: 'Đọc tài liệu, tìm hiểu codebase, tra cứu giải pháp và tổng hợp thông tin' },
+    ]
+
+    function renderAgentRoleOptions(selectedRole) {
+      const current = (selectedRole || 'WORKER').toUpperCase()
+      return ROLE_PRESETS.map(r => `<option value="${r.key}" ${current === r.key ? 'selected' : ''}>${r.label}</option>`).join('')
+    }
+
+    function applyRolePreset(agentObj, newRole, list, idx) {
+      const preset = ROLE_PRESETS.find(r => r.key === (newRole || '').toUpperCase())
+      if (!preset) return
+      agentObj.icon = preset.icon
+      agentObj.color = preset.color
+      agentObj.instruction = preset.instruction
+      const usedNames = new Set(list.filter((_, i) => i !== idx).map(a => (a.name || '').toLowerCase()))
+      let nextName = preset.name
+      if (usedNames.has(nextName.toLowerCase())) {
+        let n = 2
+        while (usedNames.has(`${nextName}-${n}`.toLowerCase())) n++
+        nextName = `${nextName}-${n}`
+      }
+      agentObj.name = nextName
+    }
+
     function addNewTaskAgentItem() {
       const idx = newTaskAgents.length + 1
-      let prog = 'gemini-3.8-flash-medium'
+      let prog = 'gemini-4-hydrogen-medium'
       let role = 'WORKER'
       let name = `Worker-${idx - 1}`
       let icon = '⚡'
       let color = 'blue'
-      let instruction = ''
+      let instruction = ROLE_PRESETS.find(r => r.key === 'WORKER').instruction
       if (idx === 3) {
-        prog = 'gemini-4-argon-low'
+        prog = 'gemini-4-neon-medium'
         role = 'REVIEWER'
         name = 'Reviewer'
         icon = '🔍'
         color = 'purple'
+        instruction = ROLE_PRESETS.find(r => r.key === 'REVIEWER').instruction
       }
       newTaskAgents.push({ name, role, program: prog, icon, color, instruction })
       renderNewTaskAgentsList()
@@ -4126,14 +4273,17 @@
       renderNewTaskAgentsList()
     }
 
+    function updateNewTaskAgentItemProgram(idx, modelId) {
+      document.querySelectorAll('.model-picker-panel').forEach(el => el.classList.add('hidden'))
+      updateNewTaskAgentItem(idx, 'program', modelId)
+      renderNewTaskAgentsList()
+    }
+
     function updateNewTaskAgentItem(idx, field, value) {
       if (newTaskAgents[idx]) {
         newTaskAgents[idx][field] = value
         if (field === 'role') {
-          const defaultIconMap = { 'LEAD': '👑', 'WORKER': '⚡', 'REVIEWER': '🔍', 'CRITIC': '🧐', 'ARCHITECT': '📐', 'DEVELOPER': '💻', 'TESTER': '🧪', 'RESEARCHER': '🔬' }
-          const defaultColorMap = { 'LEAD': 'amber', 'WORKER': 'blue', 'REVIEWER': 'purple', 'CRITIC': 'rose', 'ARCHITECT': 'indigo', 'DEVELOPER': 'blue', 'TESTER': 'emerald', 'RESEARCHER': 'cyan' }
-          newTaskAgents[idx].icon = defaultIconMap[value.toUpperCase()] || '🤖'
-          newTaskAgents[idx].color = defaultColorMap[value.toUpperCase()] || 'blue'
+          applyRolePreset(newTaskAgents[idx], value, newTaskAgents, idx)
           renderNewTaskAgentsList()
         } else if (field === 'icon' || field === 'color') {
           renderNewTaskAgentsList()
@@ -4246,21 +4396,12 @@
               <div class="sm:col-span-3">
                 <label class="block text-[10px] text-slate-400 font-medium mb-0.5">Vai trò (Role)</label>
                 <select onchange="updateRunningTeamAgentItem(${idx}, 'role', this.value)" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-xs text-slate-100 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer">
-                  <option value="LEAD" ${ag.role.toUpperCase() === 'LEAD' ? 'selected' : ''}>👑 LEAD (Trưởng nhóm)</option>
-                  <option value="WORKER" ${ag.role.toUpperCase() === 'WORKER' ? 'selected' : ''}>⚡ WORKER (Thực thi)</option>
-                  <option value="REVIEWER" ${ag.role.toUpperCase() === 'REVIEWER' ? 'selected' : ''}>🔍 REVIEWER (Phản biện)</option>
-                  <option value="CRITIC" ${ag.role.toUpperCase() === 'CRITIC' ? 'selected' : ''}>🧐 CRITIC (Đánh giá lỗi)</option>
-                  <option value="ARCHITECT" ${ag.role.toUpperCase() === 'ARCHITECT' ? 'selected' : ''}>📐 ARCHITECT (Kiến trúc)</option>
-                  <option value="DEVELOPER" ${ag.role.toUpperCase() === 'DEVELOPER' ? 'selected' : ''}>💻 DEVELOPER (Lập trình)</option>
-                  <option value="TESTER" ${ag.role.toUpperCase() === 'TESTER' ? 'selected' : ''}>🧪 TESTER (Kiểm thử)</option>
-                  <option value="RESEARCHER" ${ag.role.toUpperCase() === 'RESEARCHER' ? 'selected' : ''}>🔬 RESEARCHER (Nghiên cứu)</option>
+                  ${renderAgentRoleOptions(ag.role)}
                 </select>
               </div>
               <div class="sm:col-span-3">
                 <label class="block text-[10px] text-slate-400 font-medium mb-0.5">Chương trình / Model</label>
-                <select onchange="updateRunningTeamAgentItem(${idx}, 'program', this.value)" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-xs text-slate-100 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer">
-                  ${renderAgentProgramOptions(ag.program)}
-                </select>
+                ${renderAgentModelPicker(`run-agent-picker-${idx}`, ag.program, 'updateRunningTeamAgentItemProgram', idx)}
               </div>
               <div class="sm:col-span-1">
                 <label class="block text-[10px] text-slate-400 font-medium mb-0.5">Icon</label>
@@ -4293,18 +4434,19 @@
 
     function addRunningTeamAgentItem() {
       const idx = editingRunningAgents.length + 1
-      let prog = 'gemini-3.8-flash-medium'
+      let prog = 'gemini-4-hydrogen-medium'
       let role = 'WORKER'
       let name = `Worker-${idx - 1}`
       let icon = '⚡'
       let color = 'blue'
-      let instruction = ''
+      let instruction = ROLE_PRESETS.find(r => r.key === 'WORKER').instruction
       if (idx === 3) {
-        prog = 'gemini-4-argon-low'
+        prog = 'gemini-4-neon-medium'
         role = 'REVIEWER'
         name = 'Reviewer'
         icon = '🔍'
         color = 'purple'
+        instruction = ROLE_PRESETS.find(r => r.key === 'REVIEWER').instruction
       }
       editingRunningAgents.push({
         name,
@@ -4324,14 +4466,17 @@
       renderRunningTeamAgentsList()
     }
 
+    function updateRunningTeamAgentItemProgram(idx, modelId) {
+      document.querySelectorAll('.model-picker-panel').forEach(el => el.classList.add('hidden'))
+      updateRunningTeamAgentItem(idx, 'program', modelId)
+      renderRunningTeamAgentsList()
+    }
+
     function updateRunningTeamAgentItem(idx, field, value) {
       if (editingRunningAgents[idx]) {
         editingRunningAgents[idx][field] = value
         if (field === 'role') {
-          const defaultIconMap = { 'LEAD': '👑', 'WORKER': '⚡', 'REVIEWER': '🔍', 'CRITIC': '🧐', 'ARCHITECT': '📐', 'DEVELOPER': '💻', 'TESTER': '🧪', 'RESEARCHER': '🔬' }
-          const defaultColorMap = { 'LEAD': 'amber', 'WORKER': 'blue', 'REVIEWER': 'purple', 'CRITIC': 'rose', 'ARCHITECT': 'indigo', 'DEVELOPER': 'blue', 'TESTER': 'emerald', 'RESEARCHER': 'cyan' }
-          editingRunningAgents[idx].icon = defaultIconMap[value.toUpperCase()] || '🤖'
-          editingRunningAgents[idx].color = defaultColorMap[value.toUpperCase()] || 'blue'
+          applyRolePreset(editingRunningAgents[idx], value, editingRunningAgents, idx)
           renderRunningTeamAgentsList()
         } else if (field === 'icon' || field === 'color') {
           renderRunningTeamAgentsList()

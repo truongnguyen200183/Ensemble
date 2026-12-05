@@ -1,0 +1,842 @@
+[
+  {
+    "id": "cc-fable-high",
+    "name": "CL - Claude Fable 5.2 (High)",
+    "group": "Claude Fable 5.2",
+    "desc": "Đỉnh cao nhất, bài toán cực khó",
+    "layer": "Tier 1",
+    "apiKey": "",
+    "info": {
+      "coreStrengths": [
+        "Mô hình suy luận đỉnh cao nhất của Anthropic (Fable 5.2) dành cho bài toán khó nhất.",
+        "Chuyên trị thiết kế kiến trúc hệ thống lớn, gỡ lỗi sâu và tìm lỗ hổng logic khi Opus vẫn bế tắc."
+      ],
+      "speedQuota": [
+        "Chậm & Tốn quota nhất (~2x chi phí Opus)",
+        "Chỉ nên dùng cho tác vụ cực khó hoặc gọi theo nhu cầu (/model fable)."
+      ],
+      "ensembleRec": [
+        "LEAD / REVIEWER cấp cao cho kiến trúc phức tạp hoặc bug cực khó."
+      ]
+    },
+    "cli": "claude",
+    "icon": "👑",
+    "color": "amber"
+  },
+  {
+    "id": "cc-fable-medium",
+    "name": "CL - Claude Fable 5.2 (Medium)",
+    "group": "Claude Fable 5.2",
+    "desc": "Kiến trúc sâu & gỡ lỗi khó",
+    "layer": "Tier 1",
+    "apiKey": "",
+    "info": {
+      "coreStrengths": [
+        "Mô hình suy luận đỉnh cao nhất của Anthropic (Fable 5.2) dành cho bài toán khó nhất.",
+        "Chuyên trị thiết kế kiến trúc hệ thống lớn, gỡ lỗi sâu và tìm lỗ hổng logic khi Opus vẫn bế tắc."
+      ],
+      "speedQuota": [
+        "Chậm & Tốn quota nhất (~2x chi phí Opus)",
+        "Chỉ nên dùng cho tác vụ cực khó hoặc gọi theo nhu cầu (/model fable)."
+      ],
+      "ensembleRec": [
+        "LEAD / REVIEWER cấp cao cho kiến trúc phức tạp hoặc bug cực khó."
+      ]
+    },
+    "cli": "claude",
+    "icon": "●",
+    "color": "purple"
+  },
+  {
+    "id": "cc-fable-low",
+    "name": "CL - Claude Fable 5.2 (Low)",
+    "group": "Claude Fable 5.2",
+    "desc": "Fable phản hồi nhanh hơn",
+    "layer": "Tier 1",
+    "apiKey": "",
+    "info": {
+      "coreStrengths": [
+        "Mô hình suy luận đỉnh cao nhất của Anthropic (Fable 5.2) dành cho bài toán khó nhất.",
+        "Chuyên trị thiết kế kiến trúc hệ thống lớn, gỡ lỗi sâu và tìm lỗ hổng logic khi Opus vẫn bế tắc."
+      ],
+      "speedQuota": [
+        "Chậm & Tốn quota nhất (~2x chi phí Opus)",
+        "Chỉ nên dùng cho tác vụ cực khó hoặc gọi theo nhu cầu (/model fable)."
+      ],
+      "ensembleRec": [
+        "LEAD / REVIEWER cấp cao cho kiến trúc phức tạp hoặc bug cực khó."
+      ]
+    },
+    "cli": "claude",
+    "icon": "●",
+    "color": "purple"
+  },
+  {
+    "id": "gemini-4-carbon-high",
+    "name": "GG - Gemini 4 Carbon (High)",
+    "group": "Gemini 4 Carbon",
+    "desc": "Flagship Google: suy luận tối đa",
+    "layer": "Tier 1",
+    "apiKey": "",
+    "info": {
+      "coreStrengths": [
+        "Mô hình flagship nặng nhất của Google (Gemini 4 Carbon) cho dự án dài hạn.",
+        "Tư duy kiến trúc sâu rộng, phân tích bảo mật và gỡ lỗi phức tạp quy mô lớn."
+      ],
+      "speedQuota": [
+        "Chậm hơn & Quota khắt khe",
+        "Dễ chạm trần hạn mức nếu dùng liên tục cho việc đơn giản."
+      ],
+      "ensembleRec": [
+        "LEAD / REVIEWER cho bài toán kiến trúc lớn hoặc audit bảo mật."
+      ]
+    },
+    "cli": "agy",
+    "icon": "👑",
+    "color": "amber"
+  },
+  {
+    "id": "gemini-4-carbon-medium",
+    "name": "GG - Gemini 4 Carbon (Medium)",
+    "group": "Gemini 4 Carbon",
+    "desc": "Kiến trúc & bảo mật chuyên sâu",
+    "layer": "Tier 1",
+    "apiKey": "",
+    "info": {
+      "coreStrengths": [
+        "Mô hình flagship nặng nhất của Google (Gemini 4 Carbon) cho dự án dài hạn.",
+        "Tư duy kiến trúc sâu rộng, phân tích bảo mật và gỡ lỗi phức tạp quy mô lớn."
+      ],
+      "speedQuota": [
+        "Chậm hơn & Quota khắt khe",
+        "Dễ chạm trần hạn mức nếu dùng liên tục cho việc đơn giản."
+      ],
+      "ensembleRec": [
+        "LEAD / REVIEWER cho bài toán kiến trúc lớn hoặc audit bảo mật."
+      ]
+    },
+    "cli": "agy",
+    "icon": "▲",
+    "color": "blue"
+  },
+  {
+    "id": "gemini-4-carbon-low",
+    "name": "GG - Gemini 4 Carbon (Low)",
+    "group": "Gemini 4 Carbon",
+    "desc": "Carbon nhẹ hơn, vẫn sâu sắc",
+    "layer": "Tier 1",
+    "apiKey": "",
+    "info": {
+      "coreStrengths": [
+        "Mô hình flagship nặng nhất của Google (Gemini 4 Carbon) cho dự án dài hạn.",
+        "Tư duy kiến trúc sâu rộng, phân tích bảo mật và gỡ lỗi phức tạp quy mô lớn."
+      ],
+      "speedQuota": [
+        "Chậm hơn & Quota khắt khe",
+        "Dễ chạm trần hạn mức nếu dùng liên tục cho việc đơn giản."
+      ],
+      "ensembleRec": [
+        "LEAD / REVIEWER cho bài toán kiến trúc lớn hoặc audit bảo mật."
+      ]
+    },
+    "cli": "agy",
+    "icon": "▲",
+    "color": "blue"
+  },
+  {
+    "id": "claude-opus-5-5-high",
+    "name": "GG - Claude Opus 5.5 (High)",
+    "group": "Claude Opus 5.5 (GG)",
+    "desc": "Antigravity (GG): Siêu phân tích kiến trúc đa file",
+    "layer": "Tier 1",
+    "apiKey": "",
+    "info": {
+      "coreStrengths": [
+        "Mô hình chủ lực của Anthropic (Claude Opus 5.5) cho tác tử lập trình dài hơi & sửa code đa file.",
+        "Giữ ngữ cảnh rất tốt trong các phiên refactoring và phân tích hệ thống phức tạp."
+      ],
+      "speedQuota": [
+        "Tốc độ trung bình, tốn nhiều quota",
+        "Là mức chuẩn cho tác vụ phức tạp hàng ngày trên Claude Code."
+      ],
+      "ensembleRec": [
+        "LEAD / REVIEWER hoặc WORKER cho các tác vụ sửa code đa file phức tạp."
+      ]
+    },
+    "cli": "agy",
+    "icon": "👑",
+    "color": "amber"
+  },
+  {
+    "id": "claude-opus-5-5-medium",
+    "name": "GG - Claude Opus 5.5 (Medium)",
+    "group": "Claude Opus 5.5 (GG)",
+    "desc": "Antigravity (GG): Chủ lực cho tác vụ phức tạp",
+    "layer": "Tier 1",
+    "apiKey": "",
+    "info": {
+      "coreStrengths": [
+        "Mô hình chủ lực của Anthropic (Claude Opus 5.5) cho tác tử lập trình dài hơi & sửa code đa file.",
+        "Giữ ngữ cảnh rất tốt trong các phiên refactoring và phân tích hệ thống phức tạp."
+      ],
+      "speedQuota": [
+        "Tốc độ trung bình, tốn nhiều quota",
+        "Là mức chuẩn cho tác vụ phức tạp hàng ngày trên Claude Code."
+      ],
+      "ensembleRec": [
+        "LEAD / REVIEWER hoặc WORKER cho các tác vụ sửa code đa file phức tạp."
+      ]
+    },
+    "cli": "agy",
+    "icon": "●",
+    "color": "purple"
+  },
+  {
+    "id": "claude-opus-5-5-low",
+    "name": "GG - Claude Opus 5.5 (Low)",
+    "group": "Claude Opus 5.5 (GG)",
+    "desc": "Antigravity (GG): Opus phản hồi nhanh",
+    "layer": "Tier 1",
+    "apiKey": "",
+    "info": {
+      "coreStrengths": [
+        "Mô hình chủ lực của Anthropic (Claude Opus 5.5) cho tác tử lập trình dài hơi & sửa code đa file.",
+        "Giữ ngữ cảnh rất tốt trong các phiên refactoring và phân tích hệ thống phức tạp."
+      ],
+      "speedQuota": [
+        "Tốc độ trung bình, tốn nhiều quota",
+        "Là mức chuẩn cho tác vụ phức tạp hàng ngày trên Claude Code."
+      ],
+      "ensembleRec": [
+        "LEAD / REVIEWER hoặc WORKER cho các tác vụ sửa code đa file phức tạp."
+      ]
+    },
+    "cli": "agy",
+    "icon": "●",
+    "color": "purple"
+  },
+  {
+    "id": "cc-opus-high",
+    "name": "CL - Claude Opus 5.5 (High)",
+    "group": "Claude Opus",
+    "desc": "Claude: Siêu phân tích kiến trúc",
+    "layer": "Tier 1",
+    "apiKey": "",
+    "info": {
+      "coreStrengths": [
+        "Mô hình chủ lực của Anthropic (Claude Opus 5.5) cho tác tử lập trình dài hơi & sửa code đa file.",
+        "Giữ ngữ cảnh rất tốt trong các phiên refactoring và phân tích hệ thống phức tạp."
+      ],
+      "speedQuota": [
+        "Tốc độ trung bình, tốn nhiều quota",
+        "Là mức chuẩn cho tác vụ phức tạp hàng ngày trên Claude Code."
+      ],
+      "ensembleRec": [
+        "LEAD / REVIEWER hoặc WORKER cho các tác vụ sửa code đa file phức tạp."
+      ]
+    },
+    "cli": "claude",
+    "icon": "👑",
+    "color": "amber"
+  },
+  {
+    "id": "cc-opus-medium",
+    "name": "CL - Claude Opus 5.5 (Medium)",
+    "group": "Claude Opus",
+    "desc": "Claude: Tác vụ phức tạp hàng ngày",
+    "layer": "Tier 1",
+    "apiKey": "",
+    "info": {
+      "coreStrengths": [
+        "Mô hình chủ lực của Anthropic (Claude Opus 5.5) cho tác tử lập trình dài hơi & sửa code đa file.",
+        "Giữ ngữ cảnh rất tốt trong các phiên refactoring và phân tích hệ thống phức tạp."
+      ],
+      "speedQuota": [
+        "Tốc độ trung bình, tốn nhiều quota",
+        "Là mức chuẩn cho tác vụ phức tạp hàng ngày trên Claude Code."
+      ],
+      "ensembleRec": [
+        "LEAD / REVIEWER hoặc WORKER cho các tác vụ sửa code đa file phức tạp."
+      ]
+    },
+    "cli": "claude",
+    "icon": "●",
+    "color": "purple"
+  },
+  {
+    "id": "cc-opus-low",
+    "name": "CL - Claude Opus 5.5 (Low)",
+    "group": "Claude Opus",
+    "desc": "Claude: Opus phản hồi nhanh",
+    "layer": "Tier 1",
+    "apiKey": "",
+    "info": {
+      "coreStrengths": [
+        "Mô hình chủ lực của Anthropic (Claude Opus 5.5) cho tác tử lập trình dài hơi & sửa code đa file.",
+        "Giữ ngữ cảnh rất tốt trong các phiên refactoring và phân tích hệ thống phức tạp."
+      ],
+      "speedQuota": [
+        "Tốc độ trung bình, tốn nhiều quota",
+        "Là mức chuẩn cho tác vụ phức tạp hàng ngày trên Claude Code."
+      ],
+      "ensembleRec": [
+        "LEAD / REVIEWER hoặc WORKER cho các tác vụ sửa code đa file phức tạp."
+      ]
+    },
+    "cli": "claude",
+    "icon": "●",
+    "color": "purple"
+  },
+  {
+    "id": "gemini-pro-orchestrator-high",
+    "name": "GG - Orchestrator (Carbon) (High)",
+    "group": "Orchestrator",
+    "desc": "Điều phối chuyên sâu (High effort)",
+    "layer": "Tier 1",
+    "apiKey": "",
+    "info": {
+      "coreStrengths": [
+        "Mô hình chuyên dụng điều phối đa tác tử trên nền Gemini 4 Carbon."
+      ],
+      "speedQuota": [
+        "Suy luận điều phối sâu, quota khắt khe hơn Neon"
+      ],
+      "ensembleRec": [
+        "LEAD (Điều phối trưởng nhóm)"
+      ]
+    },
+    "cli": "agy",
+    "icon": "👑",
+    "color": "amber"
+  },
+  {
+    "id": "gemini-pro-orchestrator-medium",
+    "name": "GG - Orchestrator (Carbon) (Medium)",
+    "group": "Orchestrator",
+    "desc": "Điều phối chuyên sâu (Medium effort)",
+    "layer": "Tier 1",
+    "apiKey": "",
+    "info": {
+      "coreStrengths": [
+        "Mô hình chuyên dụng điều phối đa tác tử trên nền Gemini 4 Carbon."
+      ],
+      "speedQuota": [
+        "Cân bằng tốc độ và độ chính xác điều phối"
+      ],
+      "ensembleRec": [
+        "LEAD (Điều phối trưởng nhóm)"
+      ]
+    },
+    "cli": "agy",
+    "icon": "▲",
+    "color": "blue"
+  },
+  {
+    "id": "gemini-pro-orchestrator-neon-high",
+    "name": "GG - Orchestrator (Neon) (High)",
+    "group": "Orchestrator",
+    "desc": "Điều phối tốc độ cao (High effort)",
+    "layer": "Tier 1",
+    "apiKey": "",
+    "info": {
+      "coreStrengths": [
+        "Mô hình chuyên dụng điều phối đa tác tử trên nền Gemini 4 Neon."
+      ],
+      "speedQuota": [
+        "Nhanh, điều phối đa tác tử chính xác"
+      ],
+      "ensembleRec": [
+        "LEAD (Điều phối trưởng nhóm)"
+      ]
+    },
+    "cli": "agy",
+    "icon": "👑",
+    "color": "amber"
+  },
+  {
+    "id": "gemini-4-neon-xhigh",
+    "name": "GG - Gemini 4 Neon (XHigh)",
+    "group": "Gemini 4 Neon",
+    "desc": "Siêu tư duy cực hạn (XHigh)",
+    "layer": "Tier 1",
+    "apiKey": "",
+    "info": {
+      "coreStrengths": [
+        "Thế hệ Gemini 4 cân bằng tốt nhất giữa suy luận sâu và hiệu năng cho coding agent.",
+        "Hỗ trợ điều chỉnh mức thinking (Low → XHigh), mạnh về refactor toàn repo."
+      ],
+      "speedQuota": [
+        "Nhanh & Mượt",
+        "Quota dùng chung cho họ Gemini 4 Neon (XHigh / High / Medium / Low)."
+      ],
+      "ensembleRec": [
+        "XHigh / High: LEAD hoặc REVIEWER.",
+        "Medium: WORKER chính cho tính năng phức tạp.",
+        "Low: WORKER chạy nhanh, tiết kiệm token."
+      ]
+    },
+    "cli": "agy",
+    "icon": "👑",
+    "color": "amber"
+  },
+  {
+    "id": "gemini-4-neon-high",
+    "name": "GG - Gemini 4 Neon (High)",
+    "group": "Gemini 4 Neon",
+    "desc": "Tư duy cao nhất, refactor repo",
+    "layer": "Tier 1",
+    "apiKey": "",
+    "info": {
+      "coreStrengths": [
+        "Thế hệ Gemini 4 cân bằng tốt nhất giữa suy luận sâu và hiệu năng cho coding agent.",
+        "Hỗ trợ điều chỉnh mức thinking (Low → XHigh), mạnh về refactor toàn repo."
+      ],
+      "speedQuota": [
+        "Nhanh & Mượt",
+        "Quota dùng chung cho họ Gemini 4 Neon (XHigh / High / Medium / Low)."
+      ],
+      "ensembleRec": [
+        "XHigh / High: LEAD hoặc REVIEWER.",
+        "Medium: WORKER chính cho tính năng phức tạp.",
+        "Low: WORKER chạy nhanh, tiết kiệm token."
+      ]
+    },
+    "cli": "agy",
+    "icon": "▲",
+    "color": "blue"
+  },
+  {
+    "id": "gemini-4-hydrogen-xhigh",
+    "name": "GG - Gemini 4 Hydrogen (XHigh)",
+    "group": "Gemini 4 Hydrogen",
+    "desc": "Hydrogen tư duy cực hạn (XHigh)",
+    "layer": "Tier 1",
+    "apiKey": "",
+    "info": {
+      "coreStrengths": [
+        "Thế hệ Gemini 4 tối ưu tốc độ cao cho thực thi hàng ngày và các bước tác tử lặp lại.",
+        "Phản hồi nhanh, ổn định cho các phiên chạy dài."
+      ],
+      "speedQuota": [
+        "Rất nhanh & Quota dồi dào hơn Carbon/Opus",
+        "Quota dùng chung cho họ Gemini 4 Hydrogen."
+      ],
+      "ensembleRec": [
+        "XHigh / High: LEAD cân bằng tốc độ.",
+        "Medium / Low: WORKER thực thi nhanh, tiết kiệm quota."
+      ]
+    },
+    "cli": "agy",
+    "icon": "👑",
+    "color": "amber"
+  },
+  {
+    "id": "gemini-4-hydrogen-high",
+    "name": "GG - Gemini 4 Hydrogen (High)",
+    "group": "Gemini 4 Hydrogen",
+    "desc": "Hydrogen tư duy nâng cao",
+    "layer": "Tier 1",
+    "apiKey": "",
+    "info": {
+      "coreStrengths": [
+        "Thế hệ Gemini 4 tối ưu tốc độ cao cho thực thi hàng ngày và các bước tác tử lặp lại.",
+        "Phản hồi nhanh, ổn định cho các phiên chạy dài."
+      ],
+      "speedQuota": [
+        "Rất nhanh & Quota dồi dào hơn Carbon/Opus",
+        "Quota dùng chung cho họ Gemini 4 Hydrogen."
+      ],
+      "ensembleRec": [
+        "XHigh / High: LEAD cân bằng tốc độ.",
+        "Medium / Low: WORKER thực thi nhanh, tiết kiệm quota."
+      ]
+    },
+    "cli": "agy",
+    "icon": "▲",
+    "color": "blue"
+  },
+  {
+    "id": "claude-sonnet-5-5-high",
+    "name": "GG - Claude Sonnet 5.5 (High)",
+    "group": "Claude Sonnet 5.5 (GG)",
+    "desc": "Antigravity (GG): Lập trình chuyên sâu, tối ưu giá",
+    "layer": "Tier 1",
+    "apiKey": "",
+    "info": {
+      "coreStrengths": [
+        "Mô hình tối ưu hiệu năng/chi phí nhất của Anthropic (Claude Sonnet 5.5).",
+        "Viết code, tạo diff chính xác và phản hồi nhanh (~1/2 chi phí Opus)."
+      ],
+      "speedQuota": [
+        "Nhanh & Tiết kiệm (~50% chi phí Opus)",
+        "Phù hợp làm model thực thi thường xuyên hàng ngày."
+      ],
+      "ensembleRec": [
+        "WORKER chính hoặc REVIEWER nhanh gọn, tiết kiệm quota."
+      ]
+    },
+    "cli": "agy",
+    "icon": "●",
+    "color": "green"
+  },
+  {
+    "id": "cc-sonnet-high",
+    "name": "CL - Claude Sonnet 5.5 (High)",
+    "group": "Claude Sonnet",
+    "desc": "Claude: Lập trình chuyên sâu",
+    "layer": "Tier 1",
+    "apiKey": "",
+    "info": {
+      "coreStrengths": [
+        "Mô hình tối ưu hiệu năng/chi phí nhất của Anthropic (Claude Sonnet 5.5).",
+        "Viết code, tạo diff chính xác và phản hồi nhanh (~1/2 chi phí Opus)."
+      ],
+      "speedQuota": [
+        "Nhanh & Tiết kiệm (~50% chi phí Opus)",
+        "Phù hợp làm model thực thi thường xuyên hàng ngày."
+      ],
+      "ensembleRec": [
+        "WORKER chính hoặc REVIEWER nhanh gọn, tiết kiệm quota."
+      ]
+    },
+    "cli": "claude",
+    "icon": "●",
+    "color": "green"
+  },
+  {
+    "id": "gemini-pro-orchestrator-low",
+    "name": "GG - Orchestrator (Carbon) (Low)",
+    "group": "Orchestrator",
+    "desc": "Điều phối chuyên sâu (Low effort)",
+    "layer": "Tier 2",
+    "apiKey": "",
+    "info": {
+      "coreStrengths": [
+        "Mô hình chuyên dụng điều phối đa tác tử trên nền Gemini 4 Carbon."
+      ],
+      "speedQuota": [
+        "Nhanh hơn, tiết kiệm quota Carbon"
+      ],
+      "ensembleRec": [
+        "LEAD (Điều phối trưởng nhóm)"
+      ]
+    },
+    "cli": "agy",
+    "icon": "▲",
+    "color": "blue"
+  },
+  {
+    "id": "gemini-pro-orchestrator-neon-medium",
+    "name": "GG - Orchestrator (Neon) (Medium)",
+    "group": "Orchestrator",
+    "desc": "Điều phối tốc độ cao (Medium effort)",
+    "layer": "Tier 2",
+    "apiKey": "",
+    "info": {
+      "coreStrengths": [
+        "Mô hình chuyên dụng điều phối đa tác tử trên nền Gemini 4 Neon."
+      ],
+      "speedQuota": [
+        "Rất nhanh & Mượt"
+      ],
+      "ensembleRec": [
+        "LEAD (Điều phối trưởng nhóm)"
+      ]
+    },
+    "cli": "agy",
+    "icon": "▲",
+    "color": "blue"
+  },
+  {
+    "id": "gemini-4-neon-medium",
+    "name": "GG - Gemini 4 Neon (Medium)",
+    "group": "Gemini 4 Neon",
+    "desc": "Cân bằng tốc độ & trí tuệ",
+    "layer": "Tier 2",
+    "apiKey": "",
+    "info": {
+      "coreStrengths": [
+        "Thế hệ Gemini 4 cân bằng tốt nhất giữa suy luận sâu và hiệu năng cho coding agent.",
+        "Hỗ trợ điều chỉnh mức thinking (Low → XHigh), mạnh về refactor toàn repo."
+      ],
+      "speedQuota": [
+        "Nhanh & Mượt",
+        "Quota dùng chung cho họ Gemini 4 Neon (XHigh / High / Medium / Low)."
+      ],
+      "ensembleRec": [
+        "XHigh / High: LEAD hoặc REVIEWER.",
+        "Medium: WORKER chính cho tính năng phức tạp.",
+        "Low: WORKER chạy nhanh, tiết kiệm token."
+      ]
+    },
+    "cli": "agy",
+    "icon": "▲",
+    "color": "blue"
+  },
+  {
+    "id": "claude-sonnet-5-5-medium",
+    "name": "GG - Claude Sonnet 5.5 (Medium)",
+    "group": "Claude Sonnet 5.5 (GG)",
+    "desc": "Antigravity (GG): Cân bằng & code chuẩn (~1/2 giá Opus)",
+    "layer": "Tier 2",
+    "apiKey": "",
+    "info": {
+      "coreStrengths": [
+        "Mô hình tối ưu hiệu năng/chi phí nhất của Anthropic (Claude Sonnet 5.5).",
+        "Viết code, tạo diff chính xác và phản hồi nhanh (~1/2 chi phí Opus)."
+      ],
+      "speedQuota": [
+        "Nhanh & Tiết kiệm (~50% chi phí Opus)",
+        "Phù hợp làm model thực thi thường xuyên hàng ngày."
+      ],
+      "ensembleRec": [
+        "WORKER chính hoặc REVIEWER nhanh gọn, tiết kiệm quota."
+      ]
+    },
+    "cli": "agy",
+    "icon": "●",
+    "color": "green"
+  },
+  {
+    "id": "cc-sonnet-medium",
+    "name": "CL - Claude Sonnet 5.5 (Medium)",
+    "group": "Claude Sonnet",
+    "desc": "Claude: Cân bằng & code chuẩn",
+    "layer": "Tier 2",
+    "apiKey": "",
+    "info": {
+      "coreStrengths": [
+        "Mô hình tối ưu hiệu năng/chi phí nhất của Anthropic (Claude Sonnet 5.5).",
+        "Viết code, tạo diff chính xác và phản hồi nhanh (~1/2 chi phí Opus)."
+      ],
+      "speedQuota": [
+        "Nhanh & Tiết kiệm (~50% chi phí Opus)",
+        "Phù hợp làm model thực thi thường xuyên hàng ngày."
+      ],
+      "ensembleRec": [
+        "WORKER chính hoặc REVIEWER nhanh gọn, tiết kiệm quota."
+      ]
+    },
+    "cli": "claude",
+    "icon": "●",
+    "color": "green"
+  },
+  {
+    "id": "gemini-4-hydrogen-medium",
+    "name": "GG - Gemini 4 Hydrogen (Medium)",
+    "group": "Gemini 4 Hydrogen",
+    "desc": "Cân bằng tốc độ cao hàng ngày",
+    "layer": "Tier 2",
+    "apiKey": "",
+    "info": {
+      "coreStrengths": [
+        "Thế hệ Gemini 4 tối ưu tốc độ cao cho thực thi hàng ngày và các bước tác tử lặp lại.",
+        "Phản hồi nhanh, ổn định cho các phiên chạy dài."
+      ],
+      "speedQuota": [
+        "Rất nhanh & Quota dồi dào hơn Carbon/Opus",
+        "Quota dùng chung cho họ Gemini 4 Hydrogen."
+      ],
+      "ensembleRec": [
+        "XHigh / High: LEAD cân bằng tốc độ.",
+        "Medium / Low: WORKER thực thi nhanh, tiết kiệm quota."
+      ]
+    },
+    "cli": "agy",
+    "icon": "▲",
+    "color": "blue"
+  },
+  {
+    "id": "claude-sonnet-5-5-low",
+    "name": "GG - Claude Sonnet 5.5 (Low)",
+    "group": "Claude Sonnet 5.5 (GG)",
+    "desc": "Antigravity (GG): Sonnet tốc độ cao",
+    "layer": "Tier 2",
+    "apiKey": "",
+    "info": {
+      "coreStrengths": [
+        "Mô hình tối ưu hiệu năng/chi phí nhất của Anthropic (Claude Sonnet 5.5).",
+        "Viết code, tạo diff chính xác và phản hồi nhanh (~1/2 chi phí Opus)."
+      ],
+      "speedQuota": [
+        "Nhanh & Tiết kiệm (~50% chi phí Opus)",
+        "Phù hợp làm model thực thi thường xuyên hàng ngày."
+      ],
+      "ensembleRec": [
+        "WORKER chính hoặc REVIEWER nhanh gọn, tiết kiệm quota."
+      ]
+    },
+    "cli": "agy",
+    "icon": "●",
+    "color": "green"
+  },
+  {
+    "id": "cc-sonnet-low",
+    "name": "CL - Claude Sonnet 5.5 (Low)",
+    "group": "Claude Sonnet",
+    "desc": "Claude: Sonnet tốc độ cao",
+    "layer": "Tier 2",
+    "apiKey": "",
+    "info": {
+      "coreStrengths": [
+        "Mô hình tối ưu hiệu năng/chi phí nhất của Anthropic (Claude Sonnet 5.5).",
+        "Viết code, tạo diff chính xác và phản hồi nhanh (~1/2 chi phí Opus)."
+      ],
+      "speedQuota": [
+        "Nhanh & Tiết kiệm (~50% chi phí Opus)",
+        "Phù hợp làm model thực thi thường xuyên hàng ngày."
+      ],
+      "ensembleRec": [
+        "WORKER chính hoặc REVIEWER nhanh gọn, tiết kiệm quota."
+      ]
+    },
+    "cli": "claude",
+    "icon": "●",
+    "color": "green"
+  },
+  {
+    "id": "gemini-pro-orchestrator-neon-low",
+    "name": "GG - Orchestrator (Neon) (Low)",
+    "group": "Orchestrator",
+    "desc": "Điều phối tốc độ cao (Low effort)",
+    "layer": "Tier 3",
+    "apiKey": "",
+    "info": {
+      "coreStrengths": [
+        "Mô hình chuyên dụng điều phối đa tác tử trên nền Gemini 4 Neon."
+      ],
+      "speedQuota": [
+        "Siêu nhanh & Tiết kiệm token"
+      ],
+      "ensembleRec": [
+        "LEAD (Điều phối trưởng nhóm)"
+      ]
+    },
+    "cli": "agy",
+    "icon": "▲",
+    "color": "blue"
+  },
+  {
+    "id": "gemini-4-neon-low",
+    "name": "GG - Gemini 4 Neon (Low)",
+    "group": "Gemini 4 Neon",
+    "desc": "Tốc độ cao & tiết kiệm token",
+    "layer": "Tier 3",
+    "apiKey": "",
+    "info": {
+      "coreStrengths": [
+        "Thế hệ Gemini 4 cân bằng tốt nhất giữa suy luận sâu và hiệu năng cho coding agent.",
+        "Hỗ trợ điều chỉnh mức thinking (Low → XHigh), mạnh về refactor toàn repo."
+      ],
+      "speedQuota": [
+        "Nhanh & Mượt",
+        "Quota dùng chung cho họ Gemini 4 Neon (XHigh / High / Medium / Low)."
+      ],
+      "ensembleRec": [
+        "XHigh / High: LEAD hoặc REVIEWER.",
+        "Medium: WORKER chính cho tính năng phức tạp.",
+        "Low: WORKER chạy nhanh, tiết kiệm token."
+      ]
+    },
+    "cli": "agy",
+    "icon": "▲",
+    "color": "blue"
+  },
+  {
+    "id": "gemini-4-hydrogen-low",
+    "name": "GG - Gemini 4 Hydrogen (Low)",
+    "group": "Gemini 4 Hydrogen",
+    "desc": "Siêu nhanh & tiết kiệm quota",
+    "layer": "Tier 3",
+    "apiKey": "",
+    "info": {
+      "coreStrengths": [
+        "Thế hệ Gemini 4 tối ưu tốc độ cao cho thực thi hàng ngày và các bước tác tử lặp lại.",
+        "Phản hồi nhanh, ổn định cho các phiên chạy dài."
+      ],
+      "speedQuota": [
+        "Rất nhanh & Quota dồi dào hơn Carbon/Opus",
+        "Quota dùng chung cho họ Gemini 4 Hydrogen."
+      ],
+      "ensembleRec": [
+        "XHigh / High: LEAD cân bằng tốc độ.",
+        "Medium / Low: WORKER thực thi nhanh, tiết kiệm quota."
+      ]
+    },
+    "cli": "agy",
+    "icon": "▲",
+    "color": "blue"
+  },
+  {
+    "id": "cc-haiku-high",
+    "name": "CL - Claude Haiku 5.5 (High)",
+    "group": "Claude Haiku",
+    "desc": "Claude: Haiku suy luận nhanh",
+    "layer": "Tier 3",
+    "apiKey": "",
+    "info": {
+      "coreStrengths": [
+        "Mô hình siêu nhanh, siêu tiết kiệm của Anthropic (Claude Haiku 5.5).",
+        "Phù hợp hỏi đáp nhanh, phân loại, tìm kiếm và chỉnh sửa nhỏ."
+      ],
+      "speedQuota": [
+        "Cực nhanh & Rất ít tốn quota",
+        "Dùng làm tác tử phụ trợ khối lượng lớn."
+      ],
+      "ensembleRec": [
+        "WORKER nhẹ cho việc đơn giản, tra cứu nhanh hoặc tác tử phụ."
+      ]
+    },
+    "cli": "claude",
+    "icon": "⚡",
+    "color": "emerald"
+  },
+  {
+    "id": "cc-haiku-medium",
+    "name": "CL - Claude Haiku 5.5 (Medium)",
+    "group": "Claude Haiku",
+    "desc": "Claude: Trả lời nhanh, rất tiết kiệm",
+    "layer": "Tier 3",
+    "apiKey": "",
+    "info": {
+      "coreStrengths": [
+        "Mô hình siêu nhanh, siêu tiết kiệm của Anthropic (Claude Haiku 5.5).",
+        "Phù hợp hỏi đáp nhanh, phân loại, tìm kiếm và chỉnh sửa nhỏ."
+      ],
+      "speedQuota": [
+        "Cực nhanh & Rất ít tốn quota",
+        "Dùng làm tác tử phụ trợ khối lượng lớn."
+      ],
+      "ensembleRec": [
+        "WORKER nhẹ cho việc đơn giản, tra cứu nhanh hoặc tác tử phụ."
+      ]
+    },
+    "cli": "claude",
+    "icon": "⚡",
+    "color": "emerald"
+  },
+  {
+    "id": "cc-haiku-low",
+    "name": "CL - Claude Haiku 5.5 (Low)",
+    "group": "Claude Haiku",
+    "desc": "Claude: Siêu nhẹ cho tác vụ đơn giản",
+    "layer": "Tier 3",
+    "apiKey": "",
+    "info": {
+      "coreStrengths": [
+        "Mô hình siêu nhanh, siêu tiết kiệm của Anthropic (Claude Haiku 5.5).",
+        "Phù hợp hỏi đáp nhanh, phân loại, tìm kiếm và chỉnh sửa nhỏ."
+      ],
+      "speedQuota": [
+        "Cực nhanh & Rất ít tốn quota",
+        "Dùng làm tác tử phụ trợ khối lượng lớn."
+      ],
+      "ensembleRec": [
+        "WORKER nhẹ cho việc đơn giản, tra cứu nhanh hoặc tác tử phụ."
+      ]
+    },
+    "cli": "claude",
+    "icon": "⚡",
+    "color": "emerald"
+  }
+]

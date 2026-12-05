@@ -1,8 +1,38 @@
+# Dependencies
 node_modules/
-dist/
-*.log
-.ensemble-data/
-.aider*
-!.aider.model.settings.yml
-!.aider.model.metadata.json
+**/node_modules/
 
+# Build outputs
+dist/
+build/
+*.tsbuildinfo
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Runtime state, sessions & credentials
+.ensemble/
+.ensemble-win/
+users.json
+*.jsonl
+*.pid
+*.lock
+
+# Logs & temporary files
+*.log
+npm-debug.log*
+*.tmp
+tmp/
+.cache/
+
+# Aider & AI tool caches
+.aider*
+
+# OS & IDE files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

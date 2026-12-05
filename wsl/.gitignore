@@ -1,0 +1,8 @@
+node_modules/
+dist/
+*.log
+.ensemble-data/
+.aider*
+!.aider.model.settings.yml
+!.aider.model.metadata.json
+

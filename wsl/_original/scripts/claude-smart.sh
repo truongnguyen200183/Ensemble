@@ -18,7 +18,7 @@ for ((i=1; i<=$#; i++)); do
 done
 
 ALIAS="sonnet"; EFFORT="medium"
-if [[ "$MODEL" =~ ^cc-(opus|sonnet)-(low|medium|high)$ ]]; then
+if [[ "$MODEL" =~ ^cc-(fable|opus|sonnet|haiku)-(low|medium|high)$ ]]; then
   ALIAS="${BASH_REMATCH[1]}"; EFFORT="${BASH_REMATCH[2]}"
 elif [ -n "$MODEL" ]; then
   ALIAS="$MODEL"

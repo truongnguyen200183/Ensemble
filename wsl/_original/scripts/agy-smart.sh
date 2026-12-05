@@ -25,7 +25,15 @@ for ((i=1; i<=$#; i++)); do
   fi
 done
 
-if [ -n "$REQUESTED_MODEL" ]; then
+EFFORT_ARG=""
+if [[ "$REQUESTED_MODEL" =~ ^(gemini-pro-orchestrator(?:-neon)?)-(low|medium|high|xhigh)$ ]]; then
+  REQUESTED_MODEL="${BASH_REMATCH[1]}"
+  EFFORT_ARG="${BASH_REMATCH[2]}"
+fi
+
+if [ -n "$REQUESTED_MODEL" ] && [ -n "$EFFORT_ARG" ]; then
+  exec /usr/local/bin/agy "${ARGS[@]}" --model "$REQUESTED_MODEL" --effort "$EFFORT_ARG"
+elif [ -n "$REQUESTED_MODEL" ]; then
   exec /usr/local/bin/agy "${ARGS[@]}" --model "$REQUESTED_MODEL"
 else
   exec /usr/local/bin/agy "${ARGS[@]}"

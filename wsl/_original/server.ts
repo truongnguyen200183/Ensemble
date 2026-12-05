@@ -742,6 +742,15 @@ const server = http.createServer(async (req, res) => {
       if (result.error) return json(res, { error: result.error }, result.status, origin)
       return json(res, result.data, result.status, origin)
     }
+async function sendSlashCommand(runtime: ReturnType<typeof getRuntime>, sessionName: string, command: string): Promise<void> {
+  // Clear any leftover/autocomplete text in the TUI input box before sending slash command
+  await runtime.sendKeys(sessionName, 'C-u')
+  await new Promise(r => setTimeout(r, 100))
+  await runtime.sendKeys(sessionName, command, { literal: true, enter: false, agentInput: true })
+  await new Promise(r => setTimeout(r, 150))
+  await runtime.sendKeys(sessionName, 'C-m')
+}
+
     if (feedMatch && method === 'DELETE') {
       const team = getTeam(feedMatch[1])
       if (!team) return json(res, { error: 'Team not found' }, 404, origin)
@@ -752,7 +761,7 @@ const server = http.createServer(async (req, res) => {
         const sessionName = `${team.name}-${ag.name}`
         try {
           if (await runtime.sessionExists(sessionName)) {
-            await runtime.sendKeys(sessionName, '/clear', { literal: true, enter: true, agentInput: true })
+            await sendSlashCommand(runtime, sessionName, '/clear')
             clearedCli.push(ag.name)
           }
         } catch {}
@@ -772,7 +781,7 @@ const server = http.createServer(async (req, res) => {
         const sessionName = `${team.name}-${ag.name}`
         try {
           if (await runtime.sessionExists(sessionName)) {
-            await runtime.sendKeys(sessionName, '/compact', { literal: true, enter: true, agentInput: true })
+            await sendSlashCommand(runtime, sessionName, '/compact')
             compacted.push(ag.name)
           }
         } catch {}
@@ -878,8 +887,11 @@ const server = http.createServer(async (req, res) => {
         }
         const toSlashModelArg = (prog: string, family: 'claude' | 'ollama' | 'agy'): string => {
           if (family === 'claude') {
-            if (prog.toLowerCase().includes('opus')) return 'opus'
-            if (prog.toLowerCase().includes('sonnet')) return 'sonnet'
+            const p = prog.toLowerCase()
+            if (p.includes('fable')) return 'fable'
+            if (p.includes('opus')) return 'opus'
+            if (p.includes('sonnet')) return 'sonnet'
+            if (p.includes('haiku')) return 'haiku'
           }
           return prog
         }
@@ -903,7 +915,7 @@ const server = http.createServer(async (req, res) => {
               try {
                 if (await runtime.sessionExists(sessionName)) {
                   const slashArg = toSlashModelArg(ch.program, nextFamily)
-                  await runtime.sendKeys(sessionName, `/model ${slashArg}`, { literal: true, enter: true, agentInput: true })
+                  await sendSlashCommand(runtime, sessionName, `/model ${slashArg}`)
                   switchedLive = true
                   appendMessage(teamId, {
                     id: uuidv4(),
