@@ -1,14 +1,17 @@
 import http from 'http'
 import crypto from 'crypto'
 import fs from 'fs'
-import os from 'os'
 import path from 'path'
 import { v4 as uuidv4 } from 'uuid'
+import { config } from './config'
 import {
   appendFeedMessage,
-  getFeedMessages,
+  closeStore,
   getSession,
+  getStorageBackend,
+  initStore,
   loadSessions,
+  queryFeedMessages,
   removeSession,
   updateSession,
   upsertSession,
@@ -28,10 +31,10 @@ import {
 } from './runner'
 import type { AgentSpec, CreateSessionRequest, SessionRecord } from './types'
 
-const PORT = Number(process.env.ENSEMBLE_WIN_PORT || 23100)
-const HOST = process.env.ENSEMBLE_WIN_HOST || '0.0.0.0'
-const API_KEY = (process.env.ENSEMBLE_WIN_API_KEY || '').trim()
-const CORS_ORIGIN = (process.env.ENSEMBLE_WIN_CORS_ORIGIN || '*').trim()
+const PORT = config.port
+const HOST = config.host
+const API_KEY = config.apiKey
+const CORS_ORIGIN = config.corsOrigin
 
 function buildHeaders(origin?: string, contentType = 'application/json'): Record<string, string> {
   const allowOrigin = CORS_ORIGIN === '*'
@@ -104,6 +107,7 @@ const server = http.createServer(async (req, res) => {
         status: 'healthy',
         platform: process.platform,
         runtime: 'windows-native',
+        storage: getStorageBackend(),
         clis,
         uptimeSeconds: Math.round(process.uptime()),
       }, 200, origin)
@@ -115,7 +119,7 @@ const server = http.createServer(async (req, res) => {
       if (!body.sessionId || !body.from || !body.content) {
         return json(res, { error: 'sessionId, from, content are required' }, 400, origin)
       }
-      const session = getSession(body.sessionId)
+      const session = await getSession(body.sessionId)
       if (!session) return json(res, { error: 'Session not found' }, 404, origin)
 
       const msg = {
@@ -127,7 +131,7 @@ const server = http.createServer(async (req, res) => {
         type: 'chat' as const,
         timestamp: new Date().toISOString(),
       }
-      appendFeedMessage(msg)
+      await appendFeedMessage(msg)
       emitSyncEvent(session, { event: 'agent_message', data: msg })
 
       // Auto-deliver to target teammate(s) when session is active
@@ -138,7 +142,7 @@ const server = http.createServer(async (req, res) => {
           : session.agents.filter(a => a.name.toLowerCase() === toLower)
 
         for (const t of targets) {
-          runAgentTurn(session.id, t.name, `[Team message from ${msg.from}]: ${msg.content}`)
+          await runAgentTurn(session.id, t.name, `[Team message from ${msg.from}]: ${msg.content}`)
         }
       }
       return json(res, { success: true, message: msg }, 200, origin)
@@ -147,7 +151,7 @@ const server = http.createServer(async (req, res) => {
     // 3. List or Create Sessions
     if (pathname === '/api/sessions') {
       if (method === 'GET') {
-        return json(res, { sessions: loadSessions() }, 200, origin)
+        return json(res, { sessions: await loadSessions() }, 200, origin)
       }
       if (method === 'POST') {
         const body = await readJsonBody<CreateSessionRequest>(req)
@@ -186,10 +190,10 @@ const server = http.createServer(async (req, res) => {
           createdAt: now,
           updatedAt: now,
         }
-        upsertSession(record)
+        await upsertSession(record)
 
         if (record.status === 'active') {
-          startSessionAgents(record)
+          await startSessionAgents(record)
           emitSyncEvent(record, { event: 'session_started', data: { agents: record.agents } })
         }
         return json(res, { session: record }, 201, origin)
@@ -200,7 +204,7 @@ const server = http.createServer(async (req, res) => {
     const sessionMatch = pathname.match(/^\/api\/sessions\/([^/]+)$/)
     if (sessionMatch) {
       const id = decodeURIComponent(sessionMatch[1])
-      const session = getSession(id)
+      const session = await getSession(id)
       if (!session) return json(res, { error: 'Session not found' }, 404, origin)
 
       if (method === 'GET') {
@@ -216,12 +220,12 @@ const server = http.createServer(async (req, res) => {
         if (typeof body.workingDirectory === 'string' && fs.existsSync(body.workingDirectory)) {
           patch.workingDirectory = path.resolve(body.workingDirectory)
         }
-        const updated = updateSession(id, patch)
+        const updated = await updateSession(id, patch)
         return json(res, { session: updated }, 200, origin)
       }
       if (method === 'DELETE') {
         forceKillSessionAgents(session)
-        removeSession(id)
+        await removeSession(id)
         emitSyncEvent(session, { event: 'session_disbanded', data: { deleted: true } })
         return json(res, { success: true, deletedId: id }, 200, origin)
       }
@@ -232,32 +236,32 @@ const server = http.createServer(async (req, res) => {
     if (actionMatch) {
       const id = decodeURIComponent(actionMatch[1])
       const action = actionMatch[2]
-      const session = getSession(id)
+      const session = await getSession(id)
       if (!session) return json(res, { error: 'Session not found' }, 404, origin)
 
       if (action === 'start' && method === 'POST') {
         if (session.agents.length === 0) {
           return json(res, { error: 'Add at least 1 agent before starting' }, 400, origin)
         }
-        const updated = updateSession(id, { status: 'active' })!
-        startSessionAgents(updated)
+        const updated = (await updateSession(id, { status: 'active' }))!
+        await startSessionAgents(updated)
         emitSyncEvent(updated, { event: 'session_started', data: { agents: updated.agents } })
         return json(res, { session: updated }, 200, origin)
       }
 
       if (action === 'disband' && method === 'POST') {
         forceKillSessionAgents(session)
-        const updated = updateSession(id, { status: 'disbanded', disbandedAt: new Date().toISOString() })!
+        const updated = (await updateSession(id, { status: 'disbanded', disbandedAt: new Date().toISOString() }))!
         emitSyncEvent(updated, { event: 'session_disbanded', data: { status: 'disbanded' } })
         return json(res, { session: updated }, 200, origin)
       }
 
       if (action === 'reactivate' && method === 'POST') {
         const body = await readJsonBody<{ message?: string }>(req)
-        const updated = updateSession(id, { status: 'active', disbandedAt: undefined })!
+        const updated = (await updateSession(id, { status: 'active', disbandedAt: undefined }))!
         const prompt = body.message?.trim() || 'Session reactivated by user. Please continue and report status.'
         for (const ag of updated.agents) {
-          runAgentTurn(updated.id, ag.name, ag.cliSessionId ? prompt : buildInitialPrompt(updated, ag))
+          await runAgentTurn(updated.id, ag.name, ag.cliSessionId ? prompt : buildInitialPrompt(updated, ag))
         }
         emitSyncEvent(updated, { event: 'session_reactivated', data: { agents: updated.agents } })
         return json(res, { session: updated }, 200, origin)
@@ -294,14 +298,14 @@ const server = http.createServer(async (req, res) => {
           }
         }
 
-        const updated = updateSession(id, { agents: nextAgents })!
+        const updated = (await updateSession(id, { agents: nextAgents }))!
         if (updated.status === 'active') {
           for (const ag of updated.agents) {
             const prev = prevMap.get(ag.name.toLowerCase())
             if (!prev) {
-              runAgentTurn(id, ag.name, buildInitialPrompt(updated, ag))
+              await runAgentTurn(id, ag.name, buildInitialPrompt(updated, ag))
             } else if (prev.model !== ag.model) {
-              runAgentTurn(id, ag.name, `Model switched to ${ag.model}. Please acknowledge and continue your task.`)
+              await runAgentTurn(id, ag.name, `Model switched to ${ag.model}. Please acknowledge and continue your task.`)
             }
           }
         }
@@ -324,7 +328,7 @@ const server = http.createServer(async (req, res) => {
           type: 'chat' as const,
           timestamp: new Date().toISOString(),
         }
-        appendFeedMessage(msg)
+        await appendFeedMessage(msg)
         emitSyncEvent(session, { event: 'agent_message', data: msg })
 
         if (session.status === 'active') {
@@ -333,19 +337,19 @@ const server = http.createServer(async (req, res) => {
             ? session.agents
             : session.agents.filter(a => a.name.toLowerCase() === toLower)
           for (const t of targets) {
-            runAgentTurn(id, t.name, `[User instruction]: ${content}`)
+            await runAgentTurn(id, t.name, `[User instruction]: ${content}`)
           }
         }
         return json(res, { success: true, message: msg }, 200, origin)
       }
 
       if (action === 'compact' && method === 'POST') {
-        const compacted = compactSessionAgents(session)
+        const compacted = await compactSessionAgents(session)
         return json(res, { success: true, compacted }, 200, origin)
       }
 
       if (action === 'clear' && method === 'POST') {
-        clearSessionContext(session)
+        await clearSessionContext(session)
         return json(res, { success: true }, 200, origin)
       }
 
@@ -359,7 +363,17 @@ const server = http.createServer(async (req, res) => {
 
       if (action === 'feed' && method === 'GET') {
         const since = url.searchParams.get('since') || undefined
-        return json(res, { messages: getFeedMessages(id, since) }, 200, origin)
+        const before = url.searchParams.get('before') || undefined
+        const limitParam = Number(url.searchParams.get('limit'))
+        const pageParam = Number(url.searchParams.get('page'))
+        const orderParam = url.searchParams.get('order')
+
+        const limit = Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined
+        const page = Number.isFinite(pageParam) && pageParam >= 1 ? pageParam : undefined
+        const order = orderParam === 'asc' || orderParam === 'desc' ? orderParam : undefined
+
+        const result = await queryFeedMessages(id, { since, before, limit, page, order })
+        return json(res, result, 200, origin)
       }
 
       if (action === 'events' && method === 'GET') {
@@ -381,7 +395,22 @@ const server = http.createServer(async (req, res) => {
   }
 })
 
-server.listen(PORT, HOST, () => {
-  console.log(`[Ensemble WinAPI] Running on http://${HOST}:${PORT}`)
-  console.log(`[Ensemble WinAPI] Data dir: ${process.env.ENSEMBLE_WIN_DATA_DIR || path.join(os.homedir(), '.ensemble-win')}`)
+async function main(): Promise<void> {
+  const storage = await initStore()
+  server.listen(PORT, HOST, () => {
+    console.log(`[Ensemble WinAPI] Running on http://${HOST}:${PORT}`)
+    console.log(`[Ensemble WinAPI] Storage (${storage.backend}): ${storage.detail}`)
+  })
+}
+
+const shutdown = async () => {
+  await closeStore()
+  process.exit(0)
+}
+process.on('SIGINT', () => { void shutdown() })
+process.on('SIGTERM', () => { void shutdown() })
+
+main().catch((err) => {
+  console.error('[Ensemble WinAPI] Startup failed:', err)
+  process.exit(1)
 })

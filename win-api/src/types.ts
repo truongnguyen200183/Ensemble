@@ -50,6 +50,29 @@ export interface FeedMessage {
   timestamp: string
 }
 
+export interface FeedQueryOptions {
+  since?: string
+  before?: string
+  limit?: number
+  page?: number
+  order?: 'asc' | 'desc'
+}
+
+export interface FeedPaginationMeta {
+  page: number
+  limit: number
+  total: number
+  totalPages: number
+  hasMore: boolean
+}
+
+export interface FeedQueryResult {
+  messages: FeedMessage[]
+  hasMore: boolean
+  nextCursor: string | null
+  pagination?: FeedPaginationMeta
+}
+
 export type SyncEventType =
   | 'session_started'
   | 'session_disbanded'

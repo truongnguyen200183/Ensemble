@@ -18,14 +18,18 @@ npm start
 ```
 Mặc định server lắng nghe tại `http://0.0.0.0:23100`.
 
-### Biến môi trường
+### Biến môi trường & File cấu hình (`.env`)
+Bạn có thể cấu hình qua file `d:\Ensemble\win-api\.env` (copy từ [`.env.example`](file:///D:/Ensemble/win-api/.env.example)) hoặc đặt biến môi trường trực tiếp (biến môi trường shell sẽ ưu tiên hơn `.env`):
+
 | Biến | Mặc định | Mô tả |
 | :--- | :--- | :--- |
 | `ENSEMBLE_WIN_PORT` | `23100` | Cổng HTTP server |
 | `ENSEMBLE_WIN_HOST` | `0.0.0.0` | Địa chỉ bind |
 | `ENSEMBLE_WIN_API_KEY` | *(rỗng)* | Nếu đặt, mọi request (trừ `/api/health`) phải gửi header `Authorization: Bearer <KEY>` hoặc `X-Api-Key: <KEY>` |
 | `ENSEMBLE_WIN_CORS_ORIGIN` | `*` | Domain cho phép CORS (phân cách bằng dấu phẩy `,`) |
-| `ENSEMBLE_WIN_DATA_DIR` | `%USERPROFILE%\.ensemble-win` | Thư mục lưu `sessions.json` và `feeds/*.jsonl` |
+| `ENSEMBLE_WIN_DATA_DIR` | `%USERPROFILE%\.ensemble-win` | Thư mục lưu `sessions.json` và `feeds/*.jsonl` (khi không dùng MongoDB) |
+| `ENSEMBLE_WIN_MONGODB_URI` | *(rỗng)* | Connection string MongoDB (hoặc `MONGODB_URI`). Nếu đặt, `sessions` và `messages` được lưu vào MongoDB |
+| `ENSEMBLE_WIN_MONGODB_DB` | `ensemble_win` | Tên database MongoDB sử dụng khi bật `ENSEMBLE_WIN_MONGODB_URI` |
 
 ---
 
@@ -56,6 +60,7 @@ Authorization: Bearer <ENSEMBLE_WIN_API_KEY>   # Bắt buộc nếu có cấu h�
   "status": "healthy",
   "platform": "win32",
   "runtime": "windows-native",
+  "storage": "mongodb",
   "clis": {
     "agy": "C:\\Users\\truon\\.local\\bin\\agy.exe",
     "claude": "C:\\Users\\truon\\AppData\\Roaming\\npm\\claude.cmd"
@@ -359,9 +364,15 @@ Authorization: Bearer <ENSEMBLE_WIN_API_KEY>   # Bắt buộc nếu có cấu h�
 ```
 *(Các giá trị `state`: `"idle"` | `"thinking"` | `"running"` | `"error"` | `"offline"`).*
 
-#### `GET /api/sessions/:id/feed?since=<ISO_timestamp>`
-* **Input**: Query param `since` *(tùy chọn, ISO-8601)*.
-* **Output (`200 OK`)**:
+#### `GET /api/sessions/:id/feed`
+Hỗ trợ cả **Cursor-based** (`since` / `before` / `limit`) và **Page-based** (`page` / `limit`):
+* **Query params**:
+  * `since` *(tùy chọn, ISO-8601)*: Lấy tin nhắn mới hơn mốc thời gian này (tăng dần).
+  * `before` *(tùy chọn, ISO-8601)*: Lấy tin nhắn cũ hơn mốc thời gian này (để cuộn lên load thêm).
+  * `limit` *(tùy chọn, 1..500)*: Số lượng tin tối đa trả về (nếu chỉ truyền `limit`, mặc định lấy `limit` tin mới nhất).
+  * `page` *(tùy chọn, >= 1)*: Bật chế độ phân trang theo trang (mặc định `limit=50`, sắp xếp mới nhất trước trừ khi `order=asc`).
+  * `order` *(tùy chọn: `"asc"` | `"desc"`)*: Thứ tự sắp xếp theo `timestamp`.
+* **Output (`200 OK`) — Cursor mode**:
 ```json
 {
   "messages": [
@@ -374,7 +385,24 @@ Authorization: Bearer <ENSEMBLE_WIN_API_KEY>   # Bắt buộc nếu có cấu h�
       "type": "chat",
       "timestamp": "2026-12-04T08:16:25.000Z"
     }
-  ]
+  ],
+  "hasMore": true,
+  "nextCursor": "2026-12-04T08:16:25.000Z"
+}
+```
+* **Output (`200 OK`) — Page mode (`?page=1&limit=50`)**:
+```json
+{
+  "messages": [...],
+  "hasMore": true,
+  "nextCursor": null,
+  "pagination": {
+    "page": 1,
+    "limit": 50,
+    "total": 240,
+    "totalPages": 5,
+    "hasMore": true
+  }
 }
 ```
 

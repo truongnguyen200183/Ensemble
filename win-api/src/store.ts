@@ -1,18 +1,76 @@
 import fs from 'fs'
-import os from 'os'
 import path from 'path'
-import type { FeedMessage, SessionRecord } from './types'
+import { MongoClient, type Collection, type Db } from 'mongodb'
+import { config } from './config'
+import type { FeedMessage, FeedQueryOptions, FeedQueryResult, SessionRecord } from './types'
 
-const DATA_ROOT = process.env.ENSEMBLE_WIN_DATA_DIR || path.join(os.homedir(), '.ensemble-win')
+const DATA_ROOT = config.dataDir
 const SESSIONS_FILE = path.join(DATA_ROOT, 'sessions.json')
 const FEEDS_DIR = path.join(DATA_ROOT, 'feeds')
+
+const MONGODB_URI = config.mongodbUri
+const MONGODB_DB = config.mongodbDb
+
+let mongoClient: MongoClient | null = null
+let mongoDb: Db | null = null
+let sessionsCol: Collection<SessionRecord> | null = null
+let messagesCol: Collection<FeedMessage> | null = null
 
 function ensureDirs(): void {
   if (!fs.existsSync(DATA_ROOT)) fs.mkdirSync(DATA_ROOT, { recursive: true })
   if (!fs.existsSync(FEEDS_DIR)) fs.mkdirSync(FEEDS_DIR, { recursive: true })
 }
 
-export function loadSessions(): SessionRecord[] {
+function maskMongoUri(uri: string): string {
+  return uri.replace(/\/\/([^:]+):([^@]+)@/, '//$1:***@')
+}
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+export function getStorageBackend(): 'mongodb' | 'file' {
+  return sessionsCol && messagesCol ? 'mongodb' : 'file'
+}
+
+export async function initStore(): Promise<{ backend: 'mongodb' | 'file'; detail: string }> {
+  if (!MONGODB_URI) {
+    ensureDirs()
+    return { backend: 'file', detail: DATA_ROOT }
+  }
+
+  const client = new MongoClient(MONGODB_URI)
+  await client.connect()
+  const db = client.db(MONGODB_DB)
+  const sCol = db.collection<SessionRecord>('sessions')
+  const mCol = db.collection<FeedMessage>('messages')
+
+  await Promise.all([
+    sCol.createIndex({ id: 1 }, { unique: true }),
+    sCol.createIndex({ createdAt: -1 }),
+    mCol.createIndex({ id: 1 }, { unique: true }),
+    mCol.createIndex({ sessionId: 1, timestamp: 1 }),
+  ])
+
+  mongoClient = client
+  mongoDb = db
+  sessionsCol = sCol
+  messagesCol = mCol
+
+  return { backend: 'mongodb', detail: `${maskMongoUri(MONGODB_URI)} (db: ${MONGODB_DB})` }
+}
+
+export async function closeStore(): Promise<void> {
+  if (mongoClient) {
+    await mongoClient.close()
+    mongoClient = null
+    mongoDb = null
+    sessionsCol = null
+    messagesCol = null
+  }
+}
+
+function loadSessionsFromFile(): SessionRecord[] {
   ensureDirs()
   if (!fs.existsSync(SESSIONS_FILE)) return []
   try {
@@ -23,48 +81,11 @@ export function loadSessions(): SessionRecord[] {
   }
 }
 
-export function saveSessions(sessions: SessionRecord[]): void {
+function saveSessionsToFile(sessions: SessionRecord[]): void {
   ensureDirs()
   const tmp = `${SESSIONS_FILE}.${process.pid}.tmp`
   fs.writeFileSync(tmp, JSON.stringify(sessions, null, 2), 'utf-8')
   fs.renameSync(tmp, SESSIONS_FILE)
-}
-
-export function getSession(id: string): SessionRecord | undefined {
-  return loadSessions().find(s => s.id === id)
-}
-
-export function upsertSession(record: SessionRecord): SessionRecord {
-  const all = loadSessions()
-  const idx = all.findIndex(s => s.id === record.id)
-  if (idx >= 0) {
-    all[idx] = record
-  } else {
-    all.unshift(record)
-  }
-  saveSessions(all)
-  return record
-}
-
-export function updateSession(id: string, patch: Partial<SessionRecord>): SessionRecord | undefined {
-  const all = loadSessions()
-  const idx = all.findIndex(s => s.id === id)
-  if (idx === -1) return undefined
-  all[idx] = { ...all[idx], ...patch, updatedAt: new Date().toISOString() }
-  saveSessions(all)
-  return all[idx]
-}
-
-export function removeSession(id: string): boolean {
-  const all = loadSessions()
-  const filtered = all.filter(s => s.id !== id)
-  if (filtered.length === all.length) return false
-  saveSessions(filtered)
-  const feedPath = getFeedPath(id)
-  if (fs.existsSync(feedPath)) {
-    try { fs.unlinkSync(feedPath) } catch {}
-  }
-  return true
 }
 
 export function getFeedPath(sessionId: string): string {
@@ -72,27 +93,222 @@ export function getFeedPath(sessionId: string): string {
   return path.join(FEEDS_DIR, `${sessionId}.jsonl`)
 }
 
-export function appendFeedMessage(msg: FeedMessage): void {
+export async function loadSessions(): Promise<SessionRecord[]> {
+  if (sessionsCol) {
+    return sessionsCol.find({}, { projection: { _id: 0 } }).sort({ createdAt: -1 }).toArray()
+  }
+  return loadSessionsFromFile()
+}
+
+export async function getSession(id: string): Promise<SessionRecord | undefined> {
+  if (sessionsCol) {
+    const doc = await sessionsCol.findOne({ id }, { projection: { _id: 0 } })
+    return doc ?? undefined
+  }
+  return loadSessionsFromFile().find(s => s.id === id)
+}
+
+export async function upsertSession(record: SessionRecord): Promise<SessionRecord> {
+  if (sessionsCol) {
+    await sessionsCol.replaceOne({ id: record.id }, { ...record }, { upsert: true })
+    return record
+  }
+  const all = loadSessionsFromFile()
+  const idx = all.findIndex(s => s.id === record.id)
+  if (idx >= 0) {
+    all[idx] = record
+  } else {
+    all.unshift(record)
+  }
+  saveSessionsToFile(all)
+  return record
+}
+
+export async function updateSession(id: string, patch: Partial<SessionRecord>): Promise<SessionRecord | undefined> {
+  const updatedAt = new Date().toISOString()
+  if (sessionsCol) {
+    const doc = await sessionsCol.findOneAndUpdate(
+      { id },
+      { $set: { ...patch, updatedAt } },
+      { returnDocument: 'after', projection: { _id: 0 } },
+    )
+    return doc ?? undefined
+  }
+  const all = loadSessionsFromFile()
+  const idx = all.findIndex(s => s.id === id)
+  if (idx === -1) return undefined
+  all[idx] = { ...all[idx], ...patch, updatedAt }
+  saveSessionsToFile(all)
+  return all[idx]
+}
+
+export async function updateAgentCliSessionId(
+  sessionId: string,
+  agentName: string,
+  cliSessionId: string,
+): Promise<void> {
+  const updatedAt = new Date().toISOString()
+  if (sessionsCol) {
+    await sessionsCol.updateOne(
+      { id: sessionId },
+      { $set: { 'agents.$[ag].cliSessionId': cliSessionId, updatedAt } },
+      { arrayFilters: [{ 'ag.name': { $regex: `^${escapeRegex(agentName)}$`, $options: 'i' } }] },
+    )
+    return
+  }
+  const all = loadSessionsFromFile()
+  const session = all.find(s => s.id === sessionId)
+  if (!session) return
+  const target = session.agents.find(a => a.name.toLowerCase() === agentName.toLowerCase())
+  if (!target) return
+  target.cliSessionId = cliSessionId
+  session.updatedAt = updatedAt
+  saveSessionsToFile(all)
+}
+
+export async function removeSession(id: string): Promise<boolean> {
+  if (sessionsCol && messagesCol) {
+    const res = await sessionsCol.deleteOne({ id })
+    await messagesCol.deleteMany({ sessionId: id })
+    return res.deletedCount > 0
+  }
+  const all = loadSessionsFromFile()
+  const filtered = all.filter(s => s.id !== id)
+  if (filtered.length === all.length) return false
+  saveSessionsToFile(filtered)
+  const feedPath = getFeedPath(id)
+  if (fs.existsSync(feedPath)) {
+    try { fs.unlinkSync(feedPath) } catch {}
+  }
+  return true
+}
+
+export async function appendFeedMessage(msg: FeedMessage): Promise<void> {
+  if (messagesCol) {
+    await messagesCol.insertOne({ ...msg })
+    return
+  }
   const feedPath = getFeedPath(msg.sessionId)
   fs.appendFileSync(feedPath, JSON.stringify(msg) + '\n', 'utf-8')
 }
 
-export function getFeedMessages(sessionId: string, since?: string): FeedMessage[] {
-  const feedPath = getFeedPath(sessionId)
-  if (!fs.existsSync(feedPath)) return []
-  const lines = fs.readFileSync(feedPath, 'utf-8').split(/\r?\n/).filter(Boolean)
-  const out: FeedMessage[] = []
-  for (const line of lines) {
-    try {
-      const m = JSON.parse(line) as FeedMessage
-      if (since && m.timestamp <= since) continue
-      out.push(m)
-    } catch {}
+export async function queryFeedMessages(
+  sessionId: string,
+  options: FeedQueryOptions = {},
+): Promise<FeedQueryResult> {
+  const rawLimit = options.limit && options.limit > 0 ? Math.min(Math.floor(options.limit), 500) : undefined
+  const isPageMode = typeof options.page === 'number' && options.page >= 1
+
+  // Helper for file-based fallback
+  const readAllFromFile = (): FeedMessage[] => {
+    const feedPath = getFeedPath(sessionId)
+    if (!fs.existsSync(feedPath)) return []
+    const lines = fs.readFileSync(feedPath, 'utf-8').split(/\r?\n/).filter(Boolean)
+    const out: FeedMessage[] = []
+    for (const line of lines) {
+      try {
+        const m = JSON.parse(line) as FeedMessage
+        if (options.since && m.timestamp <= options.since) continue
+        if (options.before && m.timestamp >= options.before) continue
+        out.push(m)
+      } catch {}
+    }
+    return out
   }
-  return out
+
+  // Build MongoDB filter
+  const mongoFilter: Record<string, unknown> = { sessionId }
+  if (options.since || options.before) {
+    const tsFilter: Record<string, string> = {}
+    if (options.since) tsFilter.$gt = options.since
+    if (options.before) tsFilter.$lt = options.before
+    mongoFilter.timestamp = tsFilter
+  }
+
+  // 1. Page / Offset pagination mode
+  if (isPageMode) {
+    const page = Math.floor(options.page!)
+    const pageSize = rawLimit ?? 50
+    const skip = (page - 1) * pageSize
+    const sortDir: 1 | -1 = options.order === 'asc' ? 1 : -1
+
+    let total = 0
+    let messages: FeedMessage[] = []
+
+    if (messagesCol) {
+      ;[total, messages] = await Promise.all([
+        messagesCol.countDocuments(mongoFilter),
+        messagesCol
+          .find(mongoFilter, { projection: { _id: 0 } })
+          .sort({ timestamp: sortDir })
+          .skip(skip)
+          .limit(pageSize)
+          .toArray(),
+      ])
+    } else {
+      const all = readAllFromFile().sort((a, b) =>
+        sortDir === 1 ? a.timestamp.localeCompare(b.timestamp) : b.timestamp.localeCompare(a.timestamp),
+      )
+      total = all.length
+      messages = all.slice(skip, skip + pageSize)
+    }
+
+    const totalPages = Math.max(1, Math.ceil(total / pageSize))
+    const hasMore = page < totalPages
+    return {
+      messages,
+      hasMore,
+      nextCursor: null,
+      pagination: { page, limit: pageSize, total, totalPages, hasMore },
+    }
+  }
+
+  // 2. Cursor-based pagination mode (since / before / latest N)
+  const fetchBackward = Boolean(options.before) || (Boolean(rawLimit) && !options.since && options.order !== 'asc')
+  const querySort: 1 | -1 = fetchBackward ? -1 : options.order === 'desc' ? -1 : 1
+
+  let rows: FeedMessage[] = []
+  if (messagesCol) {
+    const cursor = messagesCol.find(mongoFilter, { projection: { _id: 0 } }).sort({ timestamp: querySort })
+    if (rawLimit) cursor.limit(rawLimit + 1)
+    rows = await cursor.toArray()
+  } else {
+    rows = readAllFromFile().sort((a, b) =>
+      querySort === 1 ? a.timestamp.localeCompare(b.timestamp) : b.timestamp.localeCompare(a.timestamp),
+    )
+    if (rawLimit) rows = rows.slice(0, rawLimit + 1)
+  }
+
+  const hasMore = Boolean(rawLimit && rows.length > rawLimit)
+  if (hasMore && rawLimit) {
+    rows = rows.slice(0, rawLimit)
+  }
+
+  // Keep chronological order (oldest -> newest) for chat UI unless order=desc was explicitly requested
+  if (fetchBackward && options.order !== 'desc') {
+    rows.reverse()
+  }
+
+  let nextCursor: string | null = null
+  if (hasMore && rows.length > 0) {
+    nextCursor = fetchBackward && options.order !== 'desc'
+      ? rows[0].timestamp
+      : rows[rows.length - 1].timestamp
+  }
+
+  return { messages: rows, hasMore, nextCursor }
 }
 
-export function clearFeedMessages(sessionId: string): void {
+export async function getFeedMessages(sessionId: string, since?: string, limit?: number): Promise<FeedMessage[]> {
+  const res = await queryFeedMessages(sessionId, { since, limit, order: 'asc' })
+  return res.messages
+}
+
+export async function clearFeedMessages(sessionId: string): Promise<void> {
+  if (messagesCol) {
+    await messagesCol.deleteMany({ sessionId })
+    return
+  }
   const feedPath = getFeedPath(sessionId)
   if (fs.existsSync(feedPath)) {
     fs.writeFileSync(feedPath, '', 'utf-8')

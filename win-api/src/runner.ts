@@ -2,7 +2,8 @@ import { spawn, execFileSync, type ChildProcess } from 'child_process'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import { v4 as uuidv4 } from 'uuid'
-import { appendFeedMessage, clearFeedMessages, getFeedMessages, getSession, updateSession } from './store'
+import { config } from './config'
+import { appendFeedMessage, clearFeedMessages, getFeedMessages, getSession, updateAgentCliSessionId, updateSession } from './store'
 import { emitSyncEvent } from './sync'
 import type { AgentRunState, AgentRuntimeSnapshot, AgentSpec, SessionRecord } from './types'
 
@@ -154,8 +155,8 @@ export function buildInitialPrompt(session: SessionRecord, agent: AgentSpec): st
   ].filter(Boolean).join('\n\n')
 }
 
-export function runAgentTurn(sessionId: string, agentName: string, prompt: string): boolean {
-  const session = getSession(sessionId)
+export async function runAgentTurn(sessionId: string, agentName: string, prompt: string): Promise<boolean> {
+  const session = await getSession(sessionId)
   if (!session || session.status !== 'active') return false
   const agent = session.agents.find(a => a.name.toLowerCase() === agentName.toLowerCase())
   if (!agent) return false
@@ -173,7 +174,7 @@ export function runAgentTurn(sessionId: string, agentName: string, prompt: strin
   const { bin, args, envPatch } = resolveCliArgs(agent.model, agent.cliSessionId, agent.cli)
   const env: NodeJS.ProcessEnv = {
     ...process.env,
-    ENSEMBLE_WIN_PORT: process.env.ENSEMBLE_WIN_PORT || '23100',
+    ENSEMBLE_WIN_PORT: String(config.port),
   }
   for (const [k, v] of Object.entries(envPatch)) {
     if (v === undefined) delete env[k]
@@ -221,14 +222,9 @@ export function runAgentTurn(sessionId: string, agentName: string, prompt: strin
         // Capture CLI session_id for --resume across turns
         if (typeof evt.session_id === 'string' && evt.session_id && evt.session_id !== agent.cliSessionId) {
           agent.cliSessionId = evt.session_id
-          const latest = getSession(sessionId)
-          if (latest) {
-            const target = latest.agents.find(a => a.name.toLowerCase() === agent.name.toLowerCase())
-            if (target) {
-              target.cliSessionId = evt.session_id
-              updateSession(sessionId, { agents: latest.agents })
-            }
-          }
+          void updateAgentCliSessionId(sessionId, agent.name, evt.session_id).catch((err) => {
+            console.warn(`[win-api] Failed to persist cliSessionId for ${agent.name}:`, (err as Error).message)
+          })
         }
 
         if (evt.type === 'assistant' && evt.message?.content) {
@@ -240,8 +236,7 @@ export function runAgentTurn(sessionId: string, agentName: string, prompt: strin
               live.state = 'running'
               live.detail = `Đang chạy tool: ${block.name || 'tool'}`
               pushLog(`[tool] ${block.name || 'tool'}`)
-              const cur = getSession(sessionId)
-              if (cur) updateSnapshot(cur, agent, 'running', live.detail, proc.pid ?? null, [...live.logTail])
+              updateSnapshot(session, agent, 'running', live.detail, proc.pid ?? null, [...live.logTail])
             }
           }
         } else if (typeof evt.result === 'string' && evt.result) {
@@ -261,9 +256,9 @@ export function runAgentTurn(sessionId: string, agentName: string, prompt: strin
     }
   })
 
-  proc.on('close', (code) => {
+  proc.on('close', async (code) => {
     liveProcesses.delete(key)
-    const curSession = getSession(sessionId)
+    const curSession = await getSession(sessionId)
     if (!curSession || curSession.status !== 'active') {
       if (curSession) updateSnapshot(curSession, agent, 'offline', 'Phiên đã kết thúc', null, [...live.logTail])
       return
@@ -276,7 +271,7 @@ export function runAgentTurn(sessionId: string, agentName: string, prompt: strin
 
     // If agent produced assistant text without calling team-say.cjs, also post summary to feed if non-empty
     if (assistantText.trim()) {
-      const recent = getFeedMessages(sessionId).slice(-5)
+      const recent = (await getFeedMessages(sessionId)).slice(-5)
       const alreadySaid = recent.some(m => m.from === curAgent.name && m.content.trim() === assistantText.trim())
       if (!alreadySaid) {
         const msg = {
@@ -288,20 +283,20 @@ export function runAgentTurn(sessionId: string, agentName: string, prompt: strin
           type: 'chat' as const,
           timestamp: new Date().toISOString(),
         }
-        appendFeedMessage(msg)
+        await appendFeedMessage(msg)
         emitSyncEvent(curSession, { event: 'agent_message', data: msg })
       }
     }
 
     if (live.queue.length > 0) {
       const nextPrompt = live.queue.shift()!
-      runAgentTurn(sessionId, curAgent.name, nextPrompt)
+      void runAgentTurn(sessionId, curAgent.name, nextPrompt)
     }
   })
 
-  proc.on('error', (err) => {
+  proc.on('error', async (err) => {
     liveProcesses.delete(key)
-    const curSession = getSession(sessionId)
+    const curSession = await getSession(sessionId)
     if (curSession) {
       const errMsg = {
         id: uuidv4(),
@@ -312,7 +307,7 @@ export function runAgentTurn(sessionId: string, agentName: string, prompt: strin
         type: 'error' as const,
         timestamp: new Date().toISOString(),
       }
-      appendFeedMessage(errMsg)
+      await appendFeedMessage(errMsg)
       emitSyncEvent(curSession, { event: 'agent_message', data: errMsg })
       updateSnapshot(curSession, agent, 'error', err.message, null, [...live.logTail])
     }
@@ -344,30 +339,29 @@ export function forceKillSessionAgents(session: SessionRecord): void {
   }
 }
 
-export function startSessionAgents(session: SessionRecord): void {
-  for (const ag of session.agents) {
-    const prompt = buildInitialPrompt(session, ag)
-    runAgentTurn(session.id, ag.name, prompt)
-  }
+export async function startSessionAgents(session: SessionRecord): Promise<void> {
+  await Promise.all(
+    session.agents.map(ag => runAgentTurn(session.id, ag.name, buildInitialPrompt(session, ag))),
+  )
 }
 
-export function compactSessionAgents(session: SessionRecord): string[] {
+export async function compactSessionAgents(session: SessionRecord): Promise<string[]> {
   const triggered: string[] = []
   for (const ag of session.agents) {
-    if (runAgentTurn(session.id, ag.name, '/compact')) {
+    if (await runAgentTurn(session.id, ag.name, '/compact')) {
       triggered.push(ag.name)
     }
   }
   return triggered
 }
 
-export function clearSessionContext(session: SessionRecord): void {
+export async function clearSessionContext(session: SessionRecord): Promise<void> {
   forceKillSessionAgents(session)
-  clearFeedMessages(session.id)
+  await clearFeedMessages(session.id)
   for (const ag of session.agents) {
     delete ag.cliSessionId
   }
-  updateSession(session.id, { agents: session.agents })
+  await updateSession(session.id, { agents: session.agents })
 }
 
 export function getSessionRuntimeStatus(session: SessionRecord): AgentRuntimeSnapshot[] {
