@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ensemble macOS — Multi-Agent Group Chat</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --panel: #111827;
+      --panel-2: #1e293b;
+      --border: #263248;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --blue: #3b82f6;
+      --emerald: #10b981;
+      --purple: #a855f7;
+      --amber: #f59e0b;
+      --red: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      overflow: hidden;
+    }
+    .sidebar {
+      width: 300px;
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+    }
+    .sidebar-header {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .brand { font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+    .brand-tag { font-size: 11px; background: #1d4ed8; color: #dbeafe; padding: 2px 6px; border-radius: 6px; }
+    .sidebar-actions {
+      padding: 10px 12px;
+      display: flex;
+      gap: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 6px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .btn:hover { filter: brightness(1.12); }
+    .btn-primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+    .btn-danger { background: #7f1d1d; border-color: #991b1b; color: #fecaca; }
+    .btn-success { background: #065f46; border-color: #047857; color: #d1fae5; }
+    .session-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .session-item {
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      background: rgba(30, 41, 59, 0.45);
+      cursor: pointer;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .session-item:hover { background: var(--panel-2); }
+    .session-item.active { background: #172554; border-color: var(--blue); }
+    .session-title {
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      padding-right: 24px;
+    }
+    .session-meta { font-size: 11px; color: var(--muted); display: flex; justify-content: space-between; }
+    .delete-session-btn {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      opacity: 0;
+      font-size: 14px;
+      padding: 2px 4px;
+    }
+    .session-item:hover .delete-session-btn { opacity: 1; }
+    .delete-session-btn:hover { color: var(--red); }
+
+    .main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .topbar {
+      padding: 12px 18px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .topbar-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .topbar-title { font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 420px; }
+    .badge { font-size: 11px; padding: 3px 8px; border-radius: 999px; font-weight: 700; }
+    .badge-active { background: rgba(16, 185, 129, 0.18); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4); }
+    .badge-disbanded { background: rgba(148, 163, 184, 0.15); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.3); }
+    .topbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .agents-bar {
+      padding: 8px 18px;
+      background: rgba(17, 24, 39, 0.75);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      gap: 10px;
+      overflow-x: auto;
+    }
+    .agent-pill {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 10px;
+      border-radius: 8px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+    .dot.idle { background: var(--emerald); }
+    .dot.thinking, .dot.running { background: var(--amber); animation: pulse 1.2s infinite; }
+    .dot.error { background: var(--red); }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+    .chat-area {
+      flex: 1;
+      overflow-y: auto;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .load-older { align-self: center; margin-bottom: 6px; }
+    .msg-row { display: flex; flex-direction: column; max-width: 78%; }
+    .msg-row.left { align-self: flex-start; }
+    .msg-row.right { align-self: flex-end; align-items: flex-end; }
+    .msg-row.center { align-self: center; max-width: 90%; }
+    .msg-sender { font-size: 11px; color: var(--muted); margin-bottom: 4px; display: flex; gap: 8px; align-items: center; }
+    .msg-bubble {
+      padding: 10px 14px;
+      border-radius: 12px;
+      font-size: 13.5px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+      border: 1px solid var(--border);
+    }
+    .msg-lead { background: rgba(59, 130, 246, 0.14); border-color: rgba(59, 130, 246, 0.35); }
+    .msg-worker { background: rgba(16, 185, 129, 0.14); border-color: rgba(16, 185, 129, 0.35); }
+    .msg-user { background: rgba(99, 102, 241, 0.22); border-color: rgba(99, 102, 241, 0.45); }
+    .msg-system { background: rgba(148, 163, 184, 0.1); color: #cbd5e1; font-size: 12px; text-align: center; }
+    .msg-error { background: rgba(239, 68, 68, 0.15); border-color: rgba(239, 68, 68, 0.4); color: #fecaca; font-size: 12.5px; }
+    .msg-attachments { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    .msg-attachments img { max-width: 240px; max-height: 180px; border-radius: 8px; border: 1px solid var(--border); cursor: pointer; }
+
+    .composer {
+      padding: 12px 18px;
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .pending-uploads { display: flex; gap: 8px; flex-wrap: wrap; }
+    .upload-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      padding: 4px 8px;
+      border-radius: 8px;
+      font-size: 12px;
+    }
+    .upload-chip img { width: 28px; height: 28px; object-fit: cover; border-radius: 4px; }
+    .composer-row { display: flex; gap: 8px; align-items: flex-end; }
+    select, input, textarea {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-family: inherit;
+      font-size: 13px;
+    }
+    textarea { flex: 1; resize: none; min-height: 40px; max-height: 140px; }
+
+    .modal-backdrop {
+      position: fixed; inset: 0;
+      background: rgba(0, 0, 0, 0.65);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: 520px;
+      max-width: 94vw;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .modal h3 { margin: 0; font-size: 16px; }
+    .field { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
+    .modal-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+    .empty-state { margin: auto; text-align: center; color: var(--muted); max-width: 420px; }
+  </style>
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <div class="brand">Ensemble <span class="brand-tag">MAC</span></div>
+      <span id="storageBadge" style="font-size:11px;color:var(--muted);">...</span>
+    </div>
+    <div class="sidebar-actions">
+      <button class="btn btn-primary" style="flex:1" onclick="openCreateModal()">+ Phiên mới</button>
+      <button class="btn" onclick="cleanupSessions()" title="Xóa các phiên đã kết thúc">🗑️ Dọn cũ</button>
+    </div>
+    <div id="sessionList" class="session-list"></div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div class="topbar-left">
+        <span id="currentTitle" class="topbar-title">Chọn hoặc tạo phiên mới</span>
+        <button id="renameBtn" class="btn" style="display:none" onclick="renameCurrentSession()">✏️</button>
+        <span id="statusBadge" class="badge" style="display:none"></span>
+      </div>
+      <div class="topbar-right">
+        <button id="disbandBtn" class="btn btn-danger" style="display:none" onclick="disbandSession()">🛑 Kết thúc phiên</button>
+        <button id="reactivateBtn" class="btn btn-success" style="display:none" onclick="reactivateSession()">▶ Kích hoạt lại</button>
+        <button id="modelBtn" class="btn" style="display:none" onclick="openModelModal()">⚙️ Model</button>
+        <button id="scrollBtn" class="btn" onclick="toggleAutoScroll()">📜 Tự cuộn: Bật</button>
+        <button id="soundBtn" class="btn" onclick="toggleSound()">🔔 Âm thanh: Tắt</button>
+      </div>
+    </header>
+
+    <div id="agentsBar" class="agents-bar" style="display:none"></div>
+
+    <div id="chatArea" class="chat-area">
+      <div class="empty-state">
+        <h3>Ensemble macOS Native</h3>
+        <p>Chọn một phiên ở cột bên trái hoặc bấm <b>+ Phiên mới</b> để bắt đầu điều phối Agent trực tiếp trên macOS.</p>
+      </div>
+    </div>
+
+    <div class="composer">
+      <div id="pendingUploads" class="pending-uploads"></div>
+      <div class="composer-row">
+        <select id="targetSelect">
+          <option value="team">👥 Cả nhóm</option>
+        </select>
+        <input id="fileInput" type="file" accept="image/*" style="display:none" onchange="handleFileSelect(event)" />
+        <button class="btn" onclick="document.getElementById('fileInput').click()" title="Đính kèm ảnh (hoặc Cmd+V)">📷</button>
+        <textarea id="msgInput" rows="1" placeholder="Nhập chỉ đạo cho Agent... (Enter gửi, Shift+Enter xuống dòng, Cmd+V dán ảnh)"></textarea>
+        <button class="btn btn-primary" onclick="sendMessage()">Gửi 🚀</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- Create Session Modal -->
+  <div id="createModal" class="modal-backdrop">
+    <div class="modal">
+      <h3>Tạo phiên làm việc mới</h3>
+      <label class="field">
+        Nhiệm vụ (Task) *
+        <textarea id="newTask" rows="3" placeholder="Ví dụ: Phân tích và sửa lỗi API auth..."></textarea>
+      </label>
+      <label class="field">
+        Thư mục dự án trên macOS (Working Directory)
+        <input id="newCwd" type="text" placeholder="Ví dụ: /Users/name/Projects/MyApp (để trống = thư mục hiện tại)" />
+      </label>
+      <label class="field">
+        Chế độ đội ngũ (Preset)
+        <select id="newMode">
+          <option value="default">Mặc định (Lead Gemini 4 Hydrogen + Worker Flash High)</option>
+          <option value="review">Review Ngang Hàng (Lead Hydrogen + Reviewer Neon)</option>
+          <option value="review-fast">Review Nhanh (Lead Hydrogen + Reviewer Flash Low)</option>
+          <option value="claude-worker">Claude Worker (Lead Hydrogen + Worker Claude Sonnet)</option>
+          <option value="review-opus">Review Opus (Lead Hydrogen + Critic Claude Opus)</option>
+        </select>
+      </label>
+      <div class="modal-footer">
+        <button class="btn" onclick="closeModal('createModal')">Hủy</button>
+        <button class="btn btn-primary" onclick="createSession()">Khởi chạy</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Model Config Modal -->
+  <div id="modelModal" class="modal-backdrop">
+    <div class="modal">
+      <h3>Cấu hình Model Agent</h3>
+      <div id="modelFields" style="display:flex;flex-direction:column;gap:10px;"></div>
+      <div class="modal-footer">
+        <button class="btn" onclick="closeModal('modelModal')">Đóng</button>
+        <button class="btn btn-primary" onclick="saveModels()">Lưu thay đổi</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let sessions = []
+    let currentSession = null
+    let messages = []
+    let hasMoreOlder = false
+    let nextCursor = null
+    let eventSource = null
+    let autoScroll = true
+    let soundEnabled = false
+    let modelPresets = []
+    let pendingAttachments = []
+
+    const MODE_AGENTS = {
+      'default': [
+        { name: 'Lead', role: 'LEAD', model: 'gemini-4-hydrogen-medium', instruction: 'Lập kế hoạch, phân tích và điều phối công việc.' },
+        { name: 'Worker', role: 'WORKER', model: 'gemini-3.8-flash-high', instruction: 'Thực thi code, kiểm tra và báo cáo.' }
+      ],
+      'review': [
+        { name: 'Lead', role: 'LEAD', model: 'gemini-4-hydrogen-medium', instruction: 'Đề xuất và phân tích giải pháp.' },
+        { name: 'Reviewer', role: 'REVIEWER', model: 'gemini-4-neon-medium', instruction: 'Phản biện độc lập, tìm bug và rủi ro.' }
+      ],
+      'review-fast': [
+        { name: 'Lead', role: 'LEAD', model: 'gemini-4-hydrogen-medium', instruction: 'Phân tích chính.' },
+        { name: 'Reviewer', role: 'REVIEWER', model: 'gemini-3.8-flash-low', instruction: 'Kiểm tra nhanh syntax, convention và edge cases.' }
+      ],
+      'claude-worker': [
+        { name: 'Lead', role: 'LEAD', model: 'gemini-4-hydrogen-medium', instruction: 'Lập kế hoạch và review.' },
+        { name: 'Worker', role: 'WORKER', model: 'cc-sonnet-medium', cli: 'claude', instruction: 'Thực thi code chi tiết.' }
+      ],
+      'review-opus': [
+        { name: 'Lead', role: 'LEAD', model: 'gemini-4-hydrogen-medium', instruction: 'Phân tích giải pháp.' },
+        { name: 'Reviewer', role: 'REVIEWER', model: 'cc-opus-medium', cli: 'claude', instruction: 'Phản biện chuyên sâu về kiến trúc & bảo mật.' }
+      ]
+    }
+
+    async function api(url, opts = {}) {
+      const res = await fetch(url, {
+        headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+        ...opts,
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status))
+      return data
+    }
+
+    async function init() {
+      try {
+        const health = await api('/api/health')
+        document.getElementById('storageBadge').textContent = health.storage === 'mongodb' ? 'MongoDB' : 'Local File'
+      } catch {}
+      try {
+        const m = await api('/api/models')
+        modelPresets = m.models || []
+      } catch {}
+      await refreshSessions()
+      if (sessions.length > 0) selectSession(sessions[0].id)
+    }
+
+    async function refreshSessions() {
+      const data = await api('/api/sessions')
+      sessions = data.sessions || []
+      renderSessionList()
+    }
+
+    function renderSessionList() {
+      const el = document.getElementById('sessionList')
+      el.innerHTML = ''
+      for (const s of sessions) {
+        const item = document.createElement('div')
+        item.className = 'session-item' + (currentSession && currentSession.id === s.id ? ' active' : '')
+        item.onclick = () => selectSession(s.id)
+        const title = s.title || s.task
+        const statusText = s.status === 'active' ? '🟢 Chạy' : '⚪ Dừng'
+        item.innerHTML = `
+          <div class="session-title">${escapeHtml(title)}</div>
+          <div class="session-meta"><span>${statusText}</span><span>${s.agents.length} agent</span></div>
+          <button class="delete-session-btn" title="Xóa phiên" onclick="deleteSession(event, '${s.id}')">🗑️</button>
+        `
+        el.appendChild(item)
+      }
+    }
+
+    async function selectSession(id) {
+      if (eventSource) { eventSource.close(); eventSource = null }
+      const detail = await api(`/api/sessions/${encodeURIComponent(id)}`)
+      currentSession = detail.session
+      renderSessionList()
+      renderHeader()
+      renderAgentsBar(detail.agentsStatus || [])
+
+      const feed = await api(`/api/sessions/${encodeURIComponent(id)}/feed?limit=50`)
+      messages = feed.messages || []
+      hasMoreOlder = Boolean(feed.hasMore)
+      nextCursor = feed.nextCursor
+      renderMessages(true)
+
+      eventSource = new EventSource(`/api/sessions/${encodeURIComponent(id)}/events`)
+      eventSource.addEventListener('agent_message', (e) => {
+        const payload = JSON.parse(e.data)
+        const msg = payload.data
+        if (!messages.some(m => m.id === msg.id)) {
+          messages.push(msg)
+          renderMessages(autoScroll)
+          if (soundEnabled && msg.from !== 'user') playBeep()
+        }
+      })
+      eventSource.addEventListener('agent_status', (e) => {
+        const payload = JSON.parse(e.data)
+        updateAgentPill(payload.data)
+      })
+      eventSource.addEventListener('session_disbanded', async () => {
+        await refreshSessions()
+        if (currentSession && currentSession.id === id) {
+          currentSession.status = 'disbanded'
+          renderHeader()
+        }
+      })
+    }
+
+    async function loadOlderMessages() {
+      if (!currentSession || !nextCursor) return
+      const feed = await api(`/api/sessions/${encodeURIComponent(currentSession.id)}/feed?before=${encodeURIComponent(nextCursor)}&limit=50`)
+      const older = feed.messages || []
+      const existingIds = new Set(messages.map(m => m.id))
+      messages = [...older.filter(m => !existingIds.has(m.id)), ...messages]
+      hasMoreOlder = Boolean(feed.hasMore)
+      nextCursor = feed.nextCursor
+      renderMessages(false)
+    }
+
+    function renderHeader() {
+      if (!currentSession) return
+      document.getElementById('currentTitle').textContent = currentSession.title || currentSession.task
+      document.getElementById('renameBtn').style.display = 'inline-flex'
+      const badge = document.getElementById('statusBadge')
+      badge.style.display = 'inline-block'
+      badge.className = 'badge ' + (currentSession.status === 'active' ? 'badge-active' : 'badge-disbanded')
+      badge.textContent = currentSession.status === 'active' ? 'ĐANG CHẠY' : 'ĐÃ DỪNG'
+
+      document.getElementById('disbandBtn').style.display = currentSession.status === 'active' ? 'inline-flex' : 'none'
+      document.getElementById('reactivateBtn').style.display = currentSession.status !== 'active' ? 'inline-flex' : 'none'
+      document.getElementById('modelBtn').style.display = 'inline-flex'
+
+      const sel = document.getElementById('targetSelect')
+      sel.innerHTML = '<option value="team">👥 Cả nhóm</option>'
+      for (const ag of currentSession.agents) {
+        const opt = document.createElement('option')
+        opt.value = ag.name
+        opt.textContent = `${ag.role}: ${ag.name}`
+        sel.appendChild(opt)
+      }
+    }
+
+    function renderAgentsBar(statuses) {
+      const bar = document.getElementById('agentsBar')
+      bar.style.display = 'flex'
+      bar.innerHTML = ''
+      for (const st of statuses) {
+        const pill = document.createElement('div')
+        pill.className = 'agent-pill'
+        pill.id = 'agent-pill-' + st.name.toLowerCase()
+        pill.innerHTML = `
+          <span class="dot ${st.state}"></span>
+          <b>${escapeHtml(st.name)}</b>
+          <span style="color:var(--muted)">(${escapeHtml(st.model)})</span>
+          <span class="agent-detail" style="color:var(--muted)">— ${escapeHtml(st.detail || st.state)}</span>
+        `
+        bar.appendChild(pill)
+      }
+    }
+
+    function updateAgentPill(st) {
+      const pill = document.getElementById('agent-pill-' + st.name.toLowerCase())
+      if (!pill) return
+      const dot = pill.querySelector('.dot')
+      if (dot) dot.className = 'dot ' + st.state
+      const det = pill.querySelector('.agent-detail')
+      if (det) det.textContent = '— ' + (st.detail || st.state)
+    }
+
+    function renderMessages(scrollBottom) {
+      const area = document.getElementById('chatArea')
+      area.innerHTML = ''
+      if (hasMoreOlder) {
+        const btn = document.createElement('button')
+        btn.className = 'btn load-older'
+        btn.textContent = '⬆ Tải thêm tin nhắn cũ'
+        btn.onclick = loadOlderMessages
+        area.appendChild(btn)
+      }
+      for (const m of messages) {
+        const row = document.createElement('div')
+        let side = 'left'
+        let bubbleCls = 'msg-lead'
+        if (m.type === 'system' || m.type === 'error') {
+          side = 'center'
+          bubbleCls = m.type === 'error' ? 'msg-error' : 'msg-system'
+        } else if (m.from === 'user') {
+          side = 'right'
+          bubbleCls = 'msg-user'
+        } else if (m.from.toLowerCase() !== 'lead') {
+          side = 'right'
+          bubbleCls = 'msg-worker'
+        }
+        row.className = `msg-row ${side}`
+        const time = new Date(m.timestamp).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+        const attachHtml = (m.attachments || []).length > 0
+          ? `<div class="msg-attachments">${m.attachments.map(u => `<a href="${u}" target="_blank"><img src="${u}" /></a>`).join('')}</div>`
+          : ''
+        row.innerHTML = `
+          ${side !== 'center' ? `<div class="msg-sender"><b>${escapeHtml(m.from)}</b> ➔ ${escapeHtml(m.to)} • ${time}</div>` : ''}
+          <div class="msg-bubble ${bubbleCls}">${escapeHtml(m.content)}${attachHtml}</div>
+        `
+        area.appendChild(row)
+      }
+      if (scrollBottom) area.scrollTop = area.scrollHeight
+    }
+
+    async function sendMessage() {
+      if (!currentSession) return alert('Hãy chọn hoặc tạo phiên trước!')
+      const input = document.getElementById('msgInput')
+      const content = input.value.trim()
+      if (!content && pendingAttachments.length === 0) return
+      const to = document.getElementById('targetSelect').value
+      const attachments = pendingAttachments.map(a => a.filePath)
+      const attachmentUrls = pendingAttachments.map(a => a.urlPath)
+
+      input.value = ''
+      pendingAttachments = []
+      renderPendingUploads()
+
+      await api(`/api/sessions/${encodeURIComponent(currentSession.id)}/messages`, {
+        method: 'POST',
+        body: JSON.stringify({ to, content, attachments, attachmentUrls }),
+      })
+    }
+
+    async function uploadDataUrl(filename, dataUrl) {
+      if (!currentSession) return alert('Hãy chọn phiên trước khi gửi ảnh!')
+      const res = await api(`/api/sessions/${encodeURIComponent(currentSession.id)}/upload`, {
+        method: 'POST',
+        body: JSON.stringify({ filename, dataUrl }),
+      })
+      pendingAttachments.push(res)
+      renderPendingUploads()
+    }
+
+    function renderPendingUploads() {
+      const el = document.getElementById('pendingUploads')
+      el.innerHTML = ''
+      pendingAttachments.forEach((a, idx) => {
+        const chip = document.createElement('div')
+        chip.className = 'upload-chip'
+        chip.innerHTML = `<img src="${a.urlPath}" /><span>${escapeHtml(a.filename)}</span><button class="btn" style="padding:2px 6px" onclick="removeUpload(${idx})">✕</button>`
+        el.appendChild(chip)
+      })
+    }
+
+    function removeUpload(idx) {
+      pendingAttachments.splice(idx, 1)
+      renderPendingUploads()
+    }
+
+    function handleFileSelect(e) {
+      const file = e.target.files[0]
+      if (!file) return
+      const reader = new FileReader()
+      reader.onload = () => uploadDataUrl(file.name, reader.result)
+      reader.readAsDataURL(file)
+      e.target.value = ''
+    }
+
+    document.getElementById('msgInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault()
+        sendMessage()
+      }
+    })
+
+    document.getElementById('msgInput').addEventListener('paste', (e) => {
+      const items = e.clipboardData?.items || []
+      for (const item of items) {
+        if (item.type.startsWith('image/')) {
+          const file = item.getAsFile()
+          if (!file) continue
+          const reader = new FileReader()
+          reader.onload = () => uploadDataUrl('screenshot.png', reader.result)
+          reader.readAsDataURL(file)
+        }
+      }
+    })
+
+    function openCreateModal() { document.getElementById('createModal').classList.add('open') }
+    function closeModal(id) { document.getElementById(id).classList.remove('open') }
+
+    async function createSession() {
+      const task = document.getElementById('newTask').value.trim()
+      if (!task) return alert('Vui lòng nhập nhiệm vụ!')
+      const workingDirectory = document.getElementById('newCwd').value.trim() || undefined
+      const mode = document.getElementById('newMode').value
+      const agents = MODE_AGENTS[mode] || MODE_AGENTS['default']
+      const res = await api('/api/sessions', {
+        method: 'POST',
+        body: JSON.stringify({ task, workingDirectory, autoStart: true, agents }),
+      })
+      document.getElementById('newTask').value = ''
+      closeModal('createModal')
+      await refreshSessions()
+      await selectSession(res.session.id)
+    }
+
+    async function deleteSession(e, id) {
+      e.stopPropagation()
+      if (!confirm('Xóa phiên này và dừng các Agent đang chạy?')) return
+      await api(`/api/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' })
+      if (currentSession && currentSession.id === id) currentSession = null
+      await refreshSessions()
+      if (sessions.length > 0 && !currentSession) selectSession(sessions[0].id)
+    }
+
+    async function cleanupSessions() {
+      const res = await api('/api/sessions/cleanup', { method: 'POST' })
+      await refreshSessions()
+      alert(`Đã dọn ${res.removedCount} phiên đã kết thúc.`)
+    }
+
+    async function renameCurrentSession() {
+      if (!currentSession) return
+      const next = prompt('Nhập tên mới cho phiên:', currentSession.title || currentSession.task)
+      if (!next || !next.trim()) return
+      const res = await api(`/api/sessions/${encodeURIComponent(currentSession.id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ title: next.trim() }),
+      })
+      currentSession = res.session
+      renderHeader()
+      await refreshSessions()
+    }
+
+    async function disbandSession() {
+      if (!currentSession) return
+      const res = await api(`/api/sessions/${encodeURIComponent(currentSession.id)}/disband`, { method: 'POST' })
+      currentSession = res.session
+      renderHeader()
+      await refreshSessions()
+    }
+
+    async function reactivateSession() {
+      if (!currentSession) return
+      const res = await api(`/api/sessions/${encodeURIComponent(currentSession.id)}/reactivate`, {
+        method: 'POST',
+        body: JSON.stringify({}),
+      })
+      currentSession = res.session
+      renderHeader()
+      await refreshSessions()
+    }
+
+    async function openModelModal() {
+      if (!currentSession) return
+      const m = await api('/api/models')
+      modelPresets = m.models || []
+      const container = document.getElementById('modelFields')
+      container.innerHTML = ''
+      for (const ag of currentSession.agents) {
+        const wrap = document.createElement('label')
+        wrap.className = 'field'
+        wrap.textContent = `${ag.name} (${ag.role})`
+        const sel = document.createElement('select')
+        sel.dataset.agentName = ag.name
+        for (const p of modelPresets) {
+          const opt = document.createElement('option')
+          opt.value = p.id
+          opt.textContent = `${p.label} [${p.cli}]`
+          if (p.id === ag.model) opt.selected = true
+          sel.appendChild(opt)
+        }
+        wrap.appendChild(sel)
+        container.appendChild(wrap)
+      }
+      document.getElementById('modelModal').classList.add('open')
+    }
+
+    async function saveModels() {
+      if (!currentSession) return
+      const selects = document.querySelectorAll('#modelFields select')
+      const updatedAgents = currentSession.agents.map(ag => {
+        const sel = Array.from(selects).find(s => s.dataset.agentName === ag.name)
+        const model = sel ? sel.value : ag.model
+        const preset = modelPresets.find(p => p.id === model)
+        return { ...ag, model, cli: preset ? preset.cli : ag.cli }
+      })
+      const res = await api(`/api/sessions/${encodeURIComponent(currentSession.id)}/agents`, {
+        method: 'PUT',
+        body: JSON.stringify({ agents: updatedAgents }),
+      })
+      currentSession = res.session
+      closeModal('modelModal')
+      await selectSession(currentSession.id)
+    }
+
+    function toggleAutoScroll() {
+      autoScroll = !autoScroll
+      document.getElementById('scrollBtn').textContent = '📜 Tự cuộn: ' + (autoScroll ? 'Bật' : 'Tắt')
+    }
+
+    function toggleSound() {
+      soundEnabled = !soundEnabled
+      document.getElementById('soundBtn').textContent = '🔔 Âm thanh: ' + (soundEnabled ? 'Bật' : 'Tắt')
+    }
+
+    function playBeep() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)()
+        const osc = ctx.createOscillator()
+        osc.type = 'sine'
+        osc.frequency.value = 660
+        osc.connect(ctx.destination)
+        osc.start()
+        osc.stop(ctx.currentTime + 0.08)
+      } catch {}
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+    }
+
+    init()
+  </script>
+</body>
+</html>

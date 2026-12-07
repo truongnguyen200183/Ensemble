@@ -1,0 +1,156 @@
+#!/usr/bin/env node
+import { spawn } from 'child_process'
+import fs from 'fs'
+import os from 'os'
+import path from 'path'
+import { fileURLToPath } from 'url'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const MAC_ROOT = path.resolve(__dirname, '..')
+const port = process.env.ENSEMBLE_MAC_PORT || '23100'
+const baseUrl = `http://127.0.0.1:${port}`
+
+const [arg1, arg2] = process.argv.slice(2)
+
+async function isServerUp() {
+  try {
+    const res = await fetch(`${baseUrl}/api/health`, { signal: AbortSignal.timeout(1500) })
+    return res.ok
+  } catch {
+    return false
+  }
+}
+
+async function ensureServer() {
+  if (await isServerUp()) return true
+  console.log('>> Đang khởi động Ensemble macOS Server...')
+  const logDir = path.join(os.homedir(), '.ensemble-mac')
+  if (!fs.existsSync(logDir)) fs.mkdirSync(logDir, { recursive: true })
+  const logFd = fs.openSync(path.join(logDir, 'server.log'), 'a')
+  const child = spawn('npm', ['start'], {
+    cwd: MAC_ROOT,
+    detached: true,
+    stdio: ['ignore', logFd, logFd],
+  })
+  child.unref()
+
+  for (let i = 0; i < 20; i++) {
+    await new Promise(r => setTimeout(r, 500))
+    if (await isServerUp()) return true
+  }
+  return false
+}
+
+function openBrowser(url) {
+  spawn('open', [url], { detached: true, stdio: 'ignore' }).unref()
+}
+
+if (!arg1 || arg1 === 'help' || arg1 === '-h' || arg1 === '--help') {
+  console.log('Ensemble macOS Native CLI')
+  console.log('  collab "<task>" [mode]   Tạo và chạy phiên mới tại thư mục hiện tại')
+  console.log('    mode: default | review | review-fast | claude-worker | review-opus')
+  console.log('  collab start             Khởi động server nền')
+  console.log('  collab status            Xem trạng thái server & danh sách phiên')
+  console.log('  collab web               Mở Web Group Chat Dashboard')
+  console.log('  collab disband           Kết thúc phiên gần nhất')
+  console.log('  collab reactivate        Kích hoạt lại phiên gần nhất')
+  process.exit(0)
+}
+
+if (arg1 === 'start') {
+  if (await ensureServer()) {
+    console.log(`[OK] Server đang chạy tại ${baseUrl}`)
+  } else {
+    console.error(`[X] Không thể khởi động server. Thử chạy 'npm start' trong ${MAC_ROOT}`)
+    process.exit(1)
+  }
+  process.exit(0)
+}
+
+if (arg1 === 'web') {
+  await ensureServer()
+  openBrowser(baseUrl)
+  process.exit(0)
+}
+
+if (arg1 === 'status') {
+  try {
+    const h = await (await fetch(`${baseUrl}/api/health`)).json()
+    console.log(`[OK] Server: ${h.status} | Storage: ${h.storage} | Uptime: ${h.uptimeSeconds}s`)
+    console.log(`     CLIs: agy=${h.clis?.agy} | claude=${h.clis?.claude}`)
+    const s = await (await fetch(`${baseUrl}/api/sessions`)).json()
+    for (const item of s.sessions || []) {
+      console.log(`  * [${item.id}] ${item.status} - ${item.task}`)
+    }
+  } catch {
+    console.error(`[X] Server chưa chạy tại ${baseUrl}. Chạy 'collab start'.`)
+    process.exit(1)
+  }
+  process.exit(0)
+}
+
+if (arg1 === 'disband' || arg1 === 'reactivate') {
+  const s = await (await fetch(`${baseUrl}/api/sessions`)).json()
+  if (!s.sessions || s.sessions.length === 0) {
+    console.log('[!] Không có phiên nào.')
+    process.exit(0)
+  }
+  const latest = s.sessions[0]
+  await fetch(`${baseUrl}/api/sessions/${encodeURIComponent(latest.id)}/${arg1}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+  })
+  console.log(`[OK] Đã ${arg1} phiên ${latest.id}`)
+  process.exit(0)
+}
+
+if (!(await ensureServer())) {
+  console.error(`[X] Không thể kết nối server tại ${baseUrl}`)
+  process.exit(1)
+}
+
+const MODE_AGENTS = {
+  'review': [
+    { name: 'Lead', role: 'LEAD', model: 'gemini-4-hydrogen-medium', instruction: 'Đề xuất và phân tích giải pháp.' },
+    { name: 'Reviewer', role: 'REVIEWER', model: 'gemini-4-neon-medium', instruction: 'Phản biện độc lập, tìm bug và rủi ro.' },
+  ],
+  'review-fast': [
+    { name: 'Lead', role: 'LEAD', model: 'gemini-4-hydrogen-medium', instruction: 'Phân tích chính.' },
+    { name: 'Reviewer', role: 'REVIEWER', model: 'gemini-3.8-flash-low', instruction: 'Kiểm tra nhanh syntax, convention và edge cases.' },
+  ],
+  'claude-worker': [
+    { name: 'Lead', role: 'LEAD', model: 'gemini-4-hydrogen-medium', instruction: 'Lập kế hoạch và review.' },
+    { name: 'Worker', role: 'WORKER', model: 'cc-sonnet-medium', cli: 'claude', instruction: 'Thực thi code chi tiết.' },
+  ],
+  'review-opus': [
+    { name: 'Lead', role: 'LEAD', model: 'gemini-4-hydrogen-medium', instruction: 'Phân tích giải pháp.' },
+    { name: 'Reviewer', role: 'REVIEWER', model: 'cc-opus-medium', cli: 'claude', instruction: 'Phản biện chuyên sâu về kiến trúc & bảo mật.' },
+  ],
+  'default': [
+    { name: 'Lead', role: 'LEAD', model: 'gemini-4-hydrogen-medium', instruction: 'Lập kế hoạch, phân tích và điều phối công việc.' },
+    { name: 'Worker', role: 'WORKER', model: 'gemini-3.8-flash-high', instruction: 'Thực thi code, kiểm tra và báo cáo.' },
+  ],
+}
+
+const mode = arg2 || 'default'
+const agents = MODE_AGENTS[mode] || MODE_AGENTS['default']
+
+const resp = await fetch(`${baseUrl}/api/sessions`, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    task: arg1,
+    workingDirectory: process.cwd(),
+    autoStart: true,
+    agents,
+  }),
+})
+const data = await resp.json()
+if (!resp.ok) {
+  console.error('[X] Lỗi tạo phiên:', data.error || resp.status)
+  process.exit(1)
+}
+console.log(`[OK] Đã khởi tạo phiên ${data.session.id}!`)
+console.log(`>> Đang mở Web Dashboard: ${baseUrl}`)
+openBrowser(baseUrl)
