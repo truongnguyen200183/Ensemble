@@ -117,7 +117,7 @@ const MODE_AGENTS = {
   ],
   'review-fast': [
     { name: 'Lead', role: 'LEAD', model: 'gemini-4-hydrogen-medium', instruction: 'Phân tích chính.' },
-    { name: 'Reviewer', role: 'REVIEWER', model: 'gemini-3.8-flash-low', instruction: 'Kiểm tra nhanh syntax, convention và edge cases.' },
+    { name: 'Reviewer', role: 'REVIEWER', model: 'gemini-4-neon-low', instruction: 'Kiểm tra nhanh syntax, convention và edge cases.' },
   ],
   'claude-worker': [
     { name: 'Lead', role: 'LEAD', model: 'gemini-4-hydrogen-medium', instruction: 'Lập kế hoạch và review.' },
@@ -129,7 +129,7 @@ const MODE_AGENTS = {
   ],
   'default': [
     { name: 'Lead', role: 'LEAD', model: 'gemini-4-hydrogen-medium', instruction: 'Lập kế hoạch, phân tích và điều phối công việc.' },
-    { name: 'Worker', role: 'WORKER', model: 'gemini-3.8-flash-high', instruction: 'Thực thi code, kiểm tra và báo cáo.' },
+    { name: 'Worker', role: 'WORKER', model: 'gemini-4-neon-low', instruction: 'Thực thi code, kiểm tra và báo cáo.' },
   ],
 }
 

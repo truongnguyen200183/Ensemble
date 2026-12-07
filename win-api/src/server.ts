@@ -122,12 +122,20 @@ const server = http.createServer(async (req, res) => {
       const session = await getSession(body.sessionId)
       if (!session) return json(res, { error: 'Session not found' }, 404, origin)
 
+      const senderEscaped = body.from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      const rawContent = body.content
+        .replace(/\\r\\n/g, '\n')
+        .replace(/\\n\\n/g, '\n\n')
+        .replace(/\\n(?=\s|[0-9]+\.|[-*#>])/g, '\n')
+        .replace(/([.!?:"')\]])\\n/g, '$1\n')
+        .replace(new RegExp(`^${senderEscaped}\\s*:\\s*`, 'i'), '')
+
       const msg = {
         id: uuidv4(),
         sessionId: session.id,
         from: body.from,
         to: body.to || 'team',
-        content: body.content,
+        content: rawContent,
         type: 'chat' as const,
         timestamp: new Date().toISOString(),
       }

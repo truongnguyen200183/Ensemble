@@ -99,7 +99,7 @@ $agents = switch ($mode) {
   "review-fast" {
     @(
       @{ name = "Lead"; role = "LEAD"; model = "gemini-4-hydrogen-medium"; instruction = "Phan tich chinh." },
-      @{ name = "Reviewer"; role = "REVIEWER"; model = "gemini-3.8-flash-low"; instruction = "Kiem tra nhanh syntax, convention va edge cases." }
+      @{ name = "Reviewer"; role = "REVIEWER"; model = "gemini-4-neon-low"; instruction = "Kiem tra nhanh syntax, convention va edge cases." }
     )
   }
   "claude-worker" {
@@ -117,7 +117,7 @@ $agents = switch ($mode) {
   default {
     @(
       @{ name = "Lead"; role = "LEAD"; model = "gemini-4-hydrogen-medium"; instruction = "Lap ke hoach, phan tich va dieu phoi cong viec." },
-      @{ name = "Worker"; role = "WORKER"; model = "gemini-3.8-flash-high"; instruction = "Thuc thi code, kiem tra va bao cao." }
+      @{ name = "Worker"; role = "WORKER"; model = "gemini-4-neon-low"; instruction = "Thuc thi code, kiem tra va bao cao." }
     )
   }
 }

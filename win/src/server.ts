@@ -4,7 +4,8 @@ import fs from 'fs'
 import path from 'path'
 import { v4 as uuidv4 } from 'uuid'
 import { config, PUBLIC_DIR } from './config'
-import { MODEL_PRESETS } from './models'
+import { handleCompatRoute } from './compat'
+import { loadModelsCatalog } from './models'
 import {
   appendFeedMessage,
   closeStore,
@@ -162,6 +163,11 @@ const server = http.createServer(async (req, res) => {
       return
     }
 
+    // 0b. Compatibility endpoints for the full Web UI (/api/ensemble/*, /api/v1/health)
+    if (await handleCompatRoute(req, res, url, method, origin, { json, readJsonBody, idPrefix: 'win' })) {
+      return
+    }
+
     // 1. Health & CLI probe
     if (pathname === '/api/health' && method === 'GET') {
       const clis = checkWindowsCliAvailability()
@@ -177,7 +183,7 @@ const server = http.createServer(async (req, res) => {
 
     // 1b. Models
     if (pathname === '/api/models' && method === 'GET') {
-      return json(res, { models: MODEL_PRESETS }, 200, origin)
+      return json(res, { models: loadModelsCatalog() }, 200, origin)
     }
 
     // 2. Internal endpoint called by bin/team-say.cjs
@@ -189,12 +195,20 @@ const server = http.createServer(async (req, res) => {
       const session = await getSession(body.sessionId)
       if (!session) return json(res, { error: 'Session not found' }, 404, origin)
 
+      const senderEscaped = body.from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      const rawContent = body.content
+        .replace(/\\r\\n/g, '\n')
+        .replace(/\\n\\n/g, '\n\n')
+        .replace(/\\n(?=\s|[0-9]+\.|[-*#>])/g, '\n')
+        .replace(/([.!?:"')\]])\\n/g, '$1\n')
+        .replace(new RegExp(`^${senderEscaped}\\s*:\\s*`, 'i'), '')
+
       const msg = {
         id: uuidv4(),
         sessionId: session.id,
         from: body.from,
         to: body.to || 'team',
-        content: body.content,
+        content: rawContent,
         type: 'chat' as const,
         timestamp: new Date().toISOString(),
       }
@@ -256,7 +270,7 @@ const server = http.createServer(async (req, res) => {
               {
                 name: 'Worker',
                 role: 'WORKER',
-                model: 'gemini-3.8-flash-high',
+                model: 'gemini-4-neon-low',
                 instruction: 'Thực thi code, kiểm tra và báo cáo kết quả cho Lead.',
                 status: 'active',
               },
