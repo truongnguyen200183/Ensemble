@@ -1552,6 +1552,16 @@
       })
     }
 
+    function highlightMentions(html) {
+      return html
+        .split(/(<(?:pre|code|a)\b[^>]*>[\s\S]*?<\/(?:pre|code|a)>|<[^>]+>)/gi)
+        .map((part, idx) => {
+          if (idx % 2 === 1) return part
+          return part.replace(/(^|[\s(>\[,;:])(@[A-Za-z0-9_-]+)/g, '$1<span class="text-red-400 font-semibold">$2</span>')
+        })
+        .join('')
+    }
+
     // Fallback safe markdown parser with list & keyword preprocessing
     function renderMarkdownSafe(text) {
       if (!text) return ''
@@ -1564,12 +1574,12 @@
 
       if (window.marked) {
         try {
-          return marked.parse(prepared)
+          return highlightMentions(marked.parse(prepared))
         } catch (e) {
           console.error('Marked parse error:', e)
         }
       }
-      return escapeHtml(prepared).replace(/\n/g, '<br>')
+      return highlightMentions(escapeHtml(prepared).replace(/\n/g, '<br>'))
     }
 
     function escapeHtml(str) {
