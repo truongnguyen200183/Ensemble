@@ -119,6 +119,7 @@ function resolveWindowsExecutable(cmd: string, winPath: string): { file: string;
       encoding: 'utf-8',
       env: { ...process.env, PATH: winPath, Path: winPath },
       stdio: ['ignore', 'pipe', 'ignore'],
+      windowsHide: true,
     })
     const candidates = out.split(/\r?\n/).map(s => s.trim()).filter(Boolean)
     const exe = candidates.find(c => c.toLowerCase().endsWith('.exe'))
@@ -139,6 +140,7 @@ export function checkWindowsCliAvailability(): { agy: string | null; claude: str
         encoding: 'utf-8',
         env: { ...process.env, PATH: winPath, Path: winPath },
         stdio: ['ignore', 'pipe', 'ignore'],
+        windowsHide: true,
       })
       const first = out.split(/\r?\n/).map(s => s.trim()).find(Boolean)
       return first || null
@@ -153,7 +155,7 @@ function forceKillPidTree(pid: number | undefined): void {
   if (!pid) return
   if (process.platform === 'win32') {
     try {
-      execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' })
+      execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
     } catch {}
   } else {
     try { process.kill(-pid, 'SIGKILL') } catch {
@@ -282,6 +284,7 @@ export async function runAgentTurn(
     env,
     shell: resolved.useShell,
     stdio: ['pipe', 'pipe', 'pipe'],
+    windowsHide: true,
   })
 
   const live: LiveProcess = {
@@ -298,6 +301,7 @@ export async function runAgentTurn(
   let stdoutBuf = ''
   let assistantText = ''
   let lastStderr = ''
+  let lastStepKey = ''
 
   const pushLog = (line: string) => {
     const clean = line.trim()
@@ -333,10 +337,26 @@ export async function runAgentTurn(
         const st = evt.step_update as Record<string, any>
         const stepType = String(st.step_type || st.type || 'step')
         if (stepType !== 'agent_response' && stepType !== 'user_input' && st.state === 'ACTIVE') {
-          live.state = 'running'
-          live.detail = `Đang chạy: ${stepType}`
-          pushLog(`[step] ${stepType}`)
-          updateSnapshot(session, agent, 'running', live.detail, proc.pid ?? null, [...live.logTail])
+          const specificTool =
+            st.tool_name ||
+            st.toolName ||
+            st.name ||
+            st.tool?.name ||
+            st.tool_call?.name ||
+            st.function?.name ||
+            st.title ||
+            ''
+          const label = specificTool && String(specificTool) !== stepType
+            ? String(specificTool)
+            : (stepType === 'tool' && st.step_index !== undefined ? `tool #${st.step_index}` : stepType)
+          const stepKey = `${st.step_index ?? ''}:${label}`
+          if (stepKey !== lastStepKey) {
+            lastStepKey = stepKey
+            live.state = 'running'
+            live.detail = `Đang chạy: ${label}`
+            pushLog(`[step] ${label}`)
+            updateSnapshot(session, agent, 'running', live.detail, proc.pid ?? null, [...live.logTail])
+          }
         }
       } else if (evt.type === 'assistant' && evt.message?.content) {
         for (const block of evt.message.content) {

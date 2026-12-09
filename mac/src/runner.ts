@@ -263,6 +263,7 @@ export async function runAgentTurn(
   let stdoutBuf = ''
   let assistantText = ''
   let lastStderr = ''
+  let lastStepKey = ''
 
   const pushLog = (line: string) => {
     const clean = line.trim()
@@ -298,10 +299,26 @@ export async function runAgentTurn(
         const st = evt.step_update as Record<string, any>
         const stepType = String(st.step_type || st.type || 'step')
         if (stepType !== 'agent_response' && stepType !== 'user_input' && st.state === 'ACTIVE') {
-          live.state = 'running'
-          live.detail = `Đang chạy: ${stepType}`
-          pushLog(`[step] ${stepType}`)
-          updateSnapshot(session, agent, 'running', live.detail, proc.pid ?? null, [...live.logTail])
+          const specificTool =
+            st.tool_name ||
+            st.toolName ||
+            st.name ||
+            st.tool?.name ||
+            st.tool_call?.name ||
+            st.function?.name ||
+            st.title ||
+            ''
+          const label = specificTool && String(specificTool) !== stepType
+            ? String(specificTool)
+            : (stepType === 'tool' && st.step_index !== undefined ? `tool #${st.step_index}` : stepType)
+          const stepKey = `${st.step_index ?? ''}:${label}`
+          if (stepKey !== lastStepKey) {
+            lastStepKey = stepKey
+            live.state = 'running'
+            live.detail = `Đang chạy: ${label}`
+            pushLog(`[step] ${label}`)
+            updateSnapshot(session, agent, 'running', live.detail, proc.pid ?? null, [...live.logTail])
+          }
         }
       } else if (evt.type === 'assistant' && evt.message?.content) {
         for (const block of evt.message.content) {
