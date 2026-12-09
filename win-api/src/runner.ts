@@ -210,9 +210,17 @@ export async function buildTurnPrompt(session: SessionRecord, agent: AgentSpec, 
   const teammates = session.agents
     .filter(a => a.name.toLowerCase() !== agent.name.toLowerCase())
     .map(a => `${a.name} [${a.role}]`)
-  const recent = (await getFeedMessages(session.id)).slice(-6)
-  const feedBlock = recent.length > 0
-    ? `RECENT GROUP CHAT FEED:\n${recent.map(m => `- [${m.from} -> ${m.to}]: ${m.content}`).join('\n')}`
+  const recentAll = await getFeedMessages(session.id)
+  let lastOwnIdx = -1
+  for (let i = recentAll.length - 1; i >= 0; i--) {
+    if (recentAll[i].from.toLowerCase() === agent.name.toLowerCase()) {
+      lastOwnIdx = i
+      break
+    }
+  }
+  const unseen = (lastOwnIdx >= 0 ? recentAll.slice(lastOwnIdx + 1) : recentAll).slice(-4)
+  const feedBlock = unseen.length > 0
+    ? `NEW TEAM MESSAGES:\n${unseen.map(m => `- [${m.from} -> ${m.to}]: ${m.content.length > 800 ? m.content.slice(0, 800) + '...(truncated)' : m.content}`).join('\n')}`
     : ''
 
   return [
@@ -252,7 +260,7 @@ export async function runAgentTurn(
 
   let tempPromptFile: string | null = null
   const finalArgs = [...args]
-  if (!useStdinPrompt && (resolved.useShell || effectivePrompt.length > 12000)) {
+  if (!useStdinPrompt && (resolved.useShell || effectivePrompt.length > 28000)) {
     tempPromptFile = path.join(os.tmpdir(), `ensemble-prompt-${uuidv4()}.txt`)
     fs.writeFileSync(tempPromptFile, effectivePrompt, 'utf-8')
     finalArgs[finalArgs.length - 1] = `Read and execute the full instructions in file: ${tempPromptFile}`

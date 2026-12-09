@@ -1,5 +1,6 @@
 import { spawn, execFileSync, type ChildProcess } from 'child_process'
 import fs from 'fs'
+import { createRequire } from 'module'
 import os from 'os'
 import path from 'path'
 import { v4 as uuidv4 } from 'uuid'
@@ -15,8 +16,30 @@ import {
 import { emitSyncEvent } from './sync'
 import type { AgentRunState, AgentRuntimeSnapshot, AgentSpec, SessionRecord } from './types'
 
+const require = createRequire(import.meta.url)
+
+function loadNodePty(): { spawn: (...args: any[]) => any } | null {
+  if (process.env.ENSEMBLE_USE_PTY === '0') return null
+  try {
+    return require('node-pty')
+  } catch {
+    return null
+  }
+}
+
+function stripAnsi(str: string): string {
+  return str.replace(/\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~]|\][^\x07\x1B]*(?:\x07|\x1B\\))/g, '')
+}
+
 interface LiveProcess {
-  proc: ChildProcess
+  proc: ChildProcess | null
+  ptyProc?: any
+  persistent: boolean
+  busy: boolean
+  currentPrompt: string
+  assistantText: string
+  lastStderr: string
+  lastStepKey: string
   state: AgentRunState
   detail: string
   logTail: string[]
@@ -73,6 +96,7 @@ function resolveCliArgs(
 
     const args = [
       '-p',
+      '--input-format', 'stream-json',
       '--output-format', 'stream-json',
       '--verbose',
       '--dangerously-skip-permissions',
@@ -220,9 +244,18 @@ export async function buildTurnPrompt(session: SessionRecord, agent: AgentSpec, 
   const teammates = session.agents
     .filter(a => a.name.toLowerCase() !== agent.name.toLowerCase())
     .map(a => `${a.name} [${a.role}]`)
-  const recent = (await getFeedMessages(session.id)).slice(-6)
-  const feedBlock = recent.length > 0
-    ? `RECENT GROUP CHAT FEED:\n${recent.map(m => `- [${m.from} -> ${m.to}]: ${m.content}`).join('\n')}`
+  const recentAll = await getFeedMessages(session.id)
+  // Only include messages after this agent's last message (up to 4) and cap length so we don't bloat context or trigger temp-file round-trips
+  let lastOwnIdx = -1
+  for (let i = recentAll.length - 1; i >= 0; i--) {
+    if (recentAll[i].from.toLowerCase() === agent.name.toLowerCase()) {
+      lastOwnIdx = i
+      break
+    }
+  }
+  const unseen = (lastOwnIdx >= 0 ? recentAll.slice(lastOwnIdx + 1) : recentAll).slice(-4)
+  const feedBlock = unseen.length > 0
+    ? `NEW TEAM MESSAGES:\n${unseen.map(m => `- [${m.from} -> ${m.to}]: ${m.content.length > 800 ? m.content.slice(0, 800) + '...(truncated)' : m.content}`).join('\n')}`
     : ''
 
   return [
@@ -249,6 +282,28 @@ export async function runAgentTurn(
   const key = runtimeKey(sessionId, agent.name)
   const existing = liveProcesses.get(key)
   if (existing) {
+    if (existing.persistent && !existing.busy) {
+      existing.busy = true
+      existing.currentPrompt = prompt
+      existing.assistantText = ''
+      existing.lastStderr = ''
+      existing.lastStepKey = ''
+      existing.state = 'thinking'
+      existing.detail = `Đang xử lý (${agent.model})...`
+      existing.updatedAt = new Date().toISOString()
+      updateSnapshot(session, agent, 'thinking', existing.detail, existing.proc?.pid ?? existing.ptyProc?.pid ?? null, [...existing.logTail])
+
+      if (existing.ptyProc) {
+        const tmpFile = path.join(os.tmpdir(), `ensemble-pty-${uuidv4()}.txt`)
+        const replyFile = path.join(os.tmpdir(), `ensemble-reply-${uuidv4()}.md`)
+        const teamSayScript = path.join(BIN_DIR, 'team-say.cjs')
+        fs.writeFileSync(tmpFile, effectivePrompt, 'utf-8')
+        existing.ptyProc.write(`Read and follow "${tmpFile}". Write your Markdown response to "${replyFile}" and send it via: node "${teamSayScript}" ${sessionId} ${agent.name} team --file "${replyFile}"\r`)
+      } else if (existing.proc?.stdin) {
+        existing.proc.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content: effectivePrompt } }) + '\n')
+      }
+      return true
+    }
     if (prompt.trim() === '/compact' && existing.queue.some(q => q.trim() === '/compact')) {
       return true
     }
@@ -257,12 +312,93 @@ export async function runAgentTurn(
   }
 
   const winPath = buildWinPath()
+  const cliFamily = getCliFamily(agent.model, agent.cli)
+  const ptyMod = cliFamily === 'agy' ? loadNodePty() : null
+
+  if (ptyMod && cliFamily === 'agy') {
+    const { bin, envPatch } = resolveCliArgs(agent.model, effectivePrompt, agent.cliSessionId, agent.cli)
+    const resolved = resolveWindowsExecutable(bin, winPath)
+    const env: Record<string, string> = {}
+    for (const [k, v] of Object.entries(process.env)) {
+      if (v !== undefined) env[k] = v
+    }
+    env.PATH = winPath
+    env.Path = winPath
+    env.ENSEMBLE_WIN_PORT = String(config.port)
+    for (const [k, v] of Object.entries(envPatch)) {
+      if (v === undefined) delete env[k]
+      else env[k] = v
+    }
+
+    const agyArgs = ['--dangerously-skip-permissions', '--model', agent.model || 'gemini-4-hydrogen-medium']
+    if (agent.cliSessionId) agyArgs.push('--resume', agent.cliSessionId)
+
+    const ptyProc = ptyMod.spawn(resolved.file, agyArgs, {
+      name: 'xterm-256color',
+      cols: 120,
+      rows: 40,
+      cwd: session.workingDirectory,
+      env,
+    })
+
+    const live: LiveProcess = {
+      proc: null,
+      ptyProc,
+      persistent: true,
+      busy: true,
+      currentPrompt: prompt,
+      assistantText: '',
+      lastStderr: '',
+      lastStepKey: '',
+      state: 'thinking',
+      detail: `Đang giữ ${bin} trong RAM (${agent.model})...`,
+      logTail: [`[pty] ${bin} (${agent.model}) persistent RAM session`],
+      updatedAt: new Date().toISOString(),
+      queue: [],
+    }
+    liveProcesses.set(key, live)
+    updateSnapshot(session, agent, 'thinking', live.detail, ptyProc.pid ?? null, [...live.logTail])
+
+    let ptyBuf = ''
+    ptyProc.onData((chunk: string) => {
+      ptyBuf += stripAnsi(chunk)
+      const lines = ptyBuf.split(/\r?\n/)
+      ptyBuf = lines.pop() || ''
+      for (const l of lines) {
+        const clean = l.trim()
+        if (!clean) continue
+        live.logTail.push(clean.slice(0, 300))
+        if (live.logTail.length > 20) live.logTail.shift()
+      }
+    })
+
+    ptyProc.onExit(async ({ exitCode }: { exitCode: number }) => {
+      liveProcesses.delete(key)
+      const curSession = await getSession(sessionId)
+      if (curSession) {
+        updateSnapshot(curSession, agent, exitCode === 0 ? 'offline' : 'error', `PTY thoát mã ${exitCode}`, null, [...live.logTail])
+      }
+    })
+
+    // Wait briefly for TUI prompt readiness on initial spawn, then send turn via file + team-say --file
+    const tmpFile = path.join(os.tmpdir(), `ensemble-pty-${uuidv4()}.txt`)
+    const replyFile = path.join(os.tmpdir(), `ensemble-reply-${uuidv4()}.md`)
+    const teamSayScript = path.join(BIN_DIR, 'team-say.cjs')
+    fs.writeFileSync(tmpFile, effectivePrompt, 'utf-8')
+    setTimeout(() => {
+      if (!liveProcesses.has(key)) return
+      ptyProc.write(`Read and follow "${tmpFile}". Write your Markdown response to "${replyFile}" and send it via: node "${teamSayScript}" ${sessionId} ${agent.name} team --file "${replyFile}"\r`)
+    }, 2500)
+
+    return true
+  }
+
   const { bin, args, useStdinPrompt, envPatch } = resolveCliArgs(agent.model, effectivePrompt, agent.cliSessionId, agent.cli)
   const resolved = resolveWindowsExecutable(bin, winPath)
 
   let tempPromptFile: string | null = null
   const finalArgs = [...args]
-  if (!useStdinPrompt && (resolved.useShell || effectivePrompt.length > 12000)) {
+  if (!useStdinPrompt && (resolved.useShell || effectivePrompt.length > 28000)) {
     tempPromptFile = path.join(os.tmpdir(), `ensemble-prompt-${uuidv4()}.txt`)
     fs.writeFileSync(tempPromptFile, effectivePrompt, 'utf-8')
     finalArgs[finalArgs.length - 1] = `Read and execute the full instructions in file: ${tempPromptFile}`
@@ -279,6 +415,7 @@ export async function runAgentTurn(
     else env[k] = v
   }
 
+  const isPersistentClaude = cliFamily === 'claude'
   const proc = spawn(resolved.file, finalArgs, {
     cwd: session.workingDirectory,
     env,
@@ -289,6 +426,12 @@ export async function runAgentTurn(
 
   const live: LiveProcess = {
     proc,
+    persistent: isPersistentClaude,
+    busy: true,
+    currentPrompt: prompt,
+    assistantText: '',
+    lastStderr: '',
+    lastStepKey: '',
     state: 'thinking',
     detail: `Đang khởi chạy ${bin} (${agent.model})...`,
     logTail: [],
@@ -299,9 +442,6 @@ export async function runAgentTurn(
   updateSnapshot(session, agent, 'thinking', live.detail, proc.pid ?? null, live.logTail)
 
   let stdoutBuf = ''
-  let assistantText = ''
-  let lastStderr = ''
-  let lastStepKey = ''
 
   const pushLog = (line: string) => {
     const clean = line.trim()
@@ -310,7 +450,54 @@ export async function runAgentTurn(
     if (live.logTail.length > 20) live.logTail.shift()
   }
 
-  pushLog(`[spawn] ${bin} (${agent.model})${agent.cliSessionId ? ' --resume' : ''}`)
+  pushLog(`[spawn] ${bin} (${agent.model})${isPersistentClaude ? ' [RAM stream-json]' : ''}${agent.cliSessionId ? ' --resume' : ''}`)
+
+  const completePersistentTurn = async () => {
+    const curSession = await getSession(sessionId)
+    if (!curSession || curSession.status !== 'active') return
+    const curAgent = curSession.agents.find(a => a.name.toLowerCase() === agent.name.toLowerCase()) || agent
+    live.busy = false
+    live.state = 'idle'
+    live.detail = 'Sẵn sàng (chờ lệnh)'
+    live.updatedAt = new Date().toISOString()
+    updateSnapshot(curSession, curAgent, 'idle', live.detail, proc.pid ?? null, [...live.logTail])
+
+    const text = live.assistantText.trim()
+    live.assistantText = ''
+    if (text) {
+      const isNoCompactErr = live.currentPrompt.trim() === '/compact' && /no messages to compact/i.test(text)
+      const recent = (await getFeedMessages(sessionId)).slice(-5)
+      const alreadySaid = recent.some(m => m.from === curAgent.name && m.content.trim() === text)
+      if (!alreadySaid && !isNoCompactErr) {
+        const cleanedContent = text.replace(new RegExp(`^(${curAgent.name}|${curAgent.role})\\s*:\\s*`, 'i'), '')
+        const msg = {
+          id: uuidv4(),
+          sessionId,
+          from: curAgent.name,
+          to: 'team',
+          content: cleanedContent,
+          type: 'chat' as const,
+          timestamp: new Date().toISOString(),
+        }
+        await appendFeedMessage(msg)
+        emitSyncEvent(curSession, { event: 'agent_message', data: msg })
+
+        const lowerText = msg.content.toLowerCase()
+        const mentionedTargets = curSession.agents.filter(a => {
+          if (a.name.toLowerCase() === curAgent.name.toLowerCase()) return false
+          return lowerText.includes(`@${a.name.toLowerCase()}`) || lowerText.includes(`@${a.role.toLowerCase()}`)
+        })
+        for (const t of mentionedTargets) {
+          void runAgentTurn(sessionId, t.name, `[Team message from ${curAgent.name}]: ${msg.content}`)
+        }
+      }
+    }
+
+    if (live.queue.length > 0) {
+      const nextPrompt = live.queue.shift()!
+      void runAgentTurn(sessionId, curAgent.name, nextPrompt)
+    }
+  }
 
   const processStdoutLine = (rawLine: string) => {
     const trimmed = rawLine.trim()
@@ -331,7 +518,7 @@ export async function runAgentTurn(
       }
 
       if (evt.event === 'result' && typeof evt.result?.response === 'string' && evt.result.response) {
-        assistantText = evt.result.response
+        live.assistantText = evt.result.response
         pushLog(evt.result.response)
       } else if (evt.event === 'step_update' && evt.step_update) {
         const st = evt.step_update as Record<string, any>
@@ -350,8 +537,8 @@ export async function runAgentTurn(
             ? String(specificTool)
             : (stepType === 'tool' && st.step_index !== undefined ? `tool #${st.step_index}` : stepType)
           const stepKey = `${st.step_index ?? ''}:${label}`
-          if (stepKey !== lastStepKey) {
-            lastStepKey = stepKey
+          if (stepKey !== live.lastStepKey) {
+            live.lastStepKey = stepKey
             live.state = 'running'
             live.detail = `Đang chạy: ${label}`
             pushLog(`[step] ${label}`)
@@ -361,7 +548,7 @@ export async function runAgentTurn(
       } else if (evt.type === 'assistant' && evt.message?.content) {
         for (const block of evt.message.content) {
           if (block.type === 'text' && block.text) {
-            assistantText = block.text
+            live.assistantText = block.text
             pushLog(block.text)
           } else if (block.type === 'tool_use') {
             live.state = 'running'
@@ -371,7 +558,7 @@ export async function runAgentTurn(
           }
         }
       } else if (evt.type === 'message' && evt.role === 'assistant' && typeof evt.content === 'string' && evt.content) {
-        assistantText = evt.delta ? assistantText + evt.content : evt.content
+        live.assistantText = evt.delta ? live.assistantText + evt.content : evt.content
         pushLog(evt.content)
       } else if (evt.type === 'tool_use') {
         const toolName = evt.tool_name || evt.name || 'tool'
@@ -379,14 +566,22 @@ export async function runAgentTurn(
         live.detail = `Đang chạy tool: ${toolName}`
         pushLog(`[tool] ${toolName}`)
         updateSnapshot(session, agent, 'running', live.detail, proc.pid ?? null, [...live.logTail])
+      } else if (evt.type === 'result') {
+        if (typeof evt.result === 'string' && evt.result) {
+          live.assistantText = evt.result
+          pushLog(evt.result)
+        }
+        if (live.persistent) {
+          void completePersistentTurn()
+        }
       } else if (typeof evt.result === 'string' && evt.result) {
-        assistantText = evt.result
+        live.assistantText = evt.result
         pushLog(evt.result)
       } else if (typeof evt.response === 'string' && evt.response) {
-        assistantText = evt.response
+        live.assistantText = evt.response
         pushLog(evt.response)
       } else if (typeof evt.text === 'string' && evt.text) {
-        assistantText = evt.text
+        live.assistantText = evt.text
         pushLog(evt.text)
       } else {
         pushLog(`[evt:${evt.type || 'json'}] ${trimmed.slice(0, 200)}`)
@@ -408,7 +603,7 @@ export async function runAgentTurn(
   proc.stderr?.on('data', (chunk: Buffer) => {
     const txt = chunk.toString('utf-8').trim()
     if (txt) {
-      lastStderr = txt
+      live.lastStderr = txt
       pushLog(`[stderr] ${txt}`)
     }
   })
@@ -430,8 +625,7 @@ export async function runAgentTurn(
 
     const curAgent = curSession.agents.find(a => a.name.toLowerCase() === agent.name.toLowerCase()) || agent
 
-    // If --resume returned 0 with no output at all, clear stale cliSessionId and retry fresh once
-    if (code === 0 && !assistantText.trim() && curAgent.cliSessionId && allowResumeRetry) {
+    if (code === 0 && !live.assistantText.trim() && curAgent.cliSessionId && allowResumeRetry && !live.persistent) {
       console.warn(`[win] ${curAgent.name} (${bin}) exited 0 with empty output on --resume ${curAgent.cliSessionId}; retrying without --resume`)
       delete curAgent.cliSessionId
       await updateSession(sessionId, { agents: curSession.agents })
@@ -440,20 +634,20 @@ export async function runAgentTurn(
     }
 
     const finalState: AgentRunState = code === 0 ? 'idle' : 'error'
-    const errSummary = lastStderr ? lastStderr.split(/\r?\n/)[0].slice(0, 140) : ''
+    const errSummary = live.lastStderr ? live.lastStderr.split(/\r?\n/)[0].slice(0, 140) : ''
     const finalDetail = code === 0
-      ? (assistantText.trim() ? 'Sẵn sàng (chờ lệnh)' : 'CLI hoàn tất (không có text phản hồi)')
+      ? (live.assistantText.trim() ? 'Sẵn sàng (chờ lệnh)' : 'CLI hoàn tất (không có text phản hồi)')
       : (errSummary ? `CLI thoát mã ${code}: ${errSummary}` : `CLI thoát với mã ${code}`)
     updateSnapshot(curSession, curAgent, finalState, finalDetail, null, [...live.logTail])
 
-    if (code !== 0 && !assistantText.trim() && lastStderr) {
-      console.error(`[win] ${curAgent.name} (${bin}) exited with code ${code}: ${lastStderr}`)
+    if (code !== 0 && !live.assistantText.trim() && live.lastStderr) {
+      console.error(`[win] ${curAgent.name} (${bin}) exited with code ${code}: ${live.lastStderr}`)
       const errMsg = {
         id: uuidv4(),
         sessionId,
         from: 'system',
         to: 'team',
-        content: `❌ ${curAgent.name} (${bin}) thoát với mã ${code}:\n\`\`\`\n${lastStderr.slice(0, 800)}\n\`\`\``,
+        content: `❌ ${curAgent.name} (${bin}) thoát với mã ${code}:\n\`\`\`\n${live.lastStderr.slice(0, 800)}\n\`\`\``,
         type: 'error' as const,
         timestamp: new Date().toISOString(),
       }
@@ -461,12 +655,12 @@ export async function runAgentTurn(
       emitSyncEvent(curSession, { event: 'agent_message', data: errMsg })
     }
 
-    if (assistantText.trim()) {
-      const isNoCompactErr = prompt.trim() === '/compact' && /no messages to compact/i.test(assistantText)
+    if (live.assistantText.trim()) {
+      const isNoCompactErr = live.currentPrompt.trim() === '/compact' && /no messages to compact/i.test(live.assistantText)
       const recent = (await getFeedMessages(sessionId)).slice(-5)
-      const alreadySaid = recent.some(m => m.from === curAgent.name && m.content.trim() === assistantText.trim())
+      const alreadySaid = recent.some(m => m.from === curAgent.name && m.content.trim() === live.assistantText.trim())
       if (!alreadySaid && !isNoCompactErr) {
-        const cleanedContent = assistantText.trim().replace(new RegExp(`^(${curAgent.name}|${curAgent.role})\\s*:\\s*`, 'i'), '')
+        const cleanedContent = live.assistantText.trim().replace(new RegExp(`^(${curAgent.name}|${curAgent.role})\\s*:\\s*`, 'i'), '')
         const msg = {
           id: uuidv4(),
           sessionId,
@@ -479,7 +673,6 @@ export async function runAgentTurn(
         await appendFeedMessage(msg)
         emitSyncEvent(curSession, { event: 'agent_message', data: msg })
 
-        // If the agent @mentioned teammates in its final response without calling team-say.cjs, deliver to them
         const lowerText = msg.content.toLowerCase()
         const mentionedTargets = curSession.agents.filter(a => {
           if (a.name.toLowerCase() === curAgent.name.toLowerCase()) return false
@@ -517,13 +710,36 @@ export async function runAgentTurn(
   })
 
   if (proc.stdin) {
-    if (useStdinPrompt) {
-      proc.stdin.write(effectivePrompt)
+    if (isPersistentClaude) {
+      proc.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content: effectivePrompt } }) + '\n')
+    } else {
+      if (useStdinPrompt) {
+        proc.stdin.write(effectivePrompt)
+      }
+      proc.stdin.end()
     }
-    proc.stdin.end()
   }
 
   return true
+}
+
+export function markAgentTurnIdle(sessionId: string, agentName: string): void {
+  const key = runtimeKey(sessionId, agentName)
+  const live = liveProcesses.get(key)
+  if (!live || !live.ptyProc) return
+  live.busy = false
+  live.state = 'idle'
+  live.detail = 'Sẵn sàng (chờ lệnh)'
+  live.updatedAt = new Date().toISOString()
+  void getSession(sessionId).then(s => {
+    if (!s) return
+    const ag = s.agents.find(a => a.name.toLowerCase() === agentName.toLowerCase())
+    if (ag) updateSnapshot(s, ag, 'idle', live.detail, live.ptyProc?.pid ?? null, [...live.logTail])
+  })
+  if (live.queue.length > 0) {
+    const nextPrompt = live.queue.shift()!
+    void runAgentTurn(sessionId, agentName, nextPrompt)
+  }
 }
 
 export function forceKillAgent(sessionId: string, agentName: string): void {
@@ -531,7 +747,13 @@ export function forceKillAgent(sessionId: string, agentName: string): void {
   const live = liveProcesses.get(key)
   if (live) {
     live.queue = []
-    forceKillPidTree(live.proc.pid)
+    if (live.ptyProc) {
+      try { live.ptyProc.kill() } catch {}
+    }
+    if (live.proc) {
+      try { live.proc.stdin?.end() } catch {}
+      forceKillPidTree(live.proc.pid)
+    }
     liveProcesses.delete(key)
   }
 }
@@ -581,7 +803,7 @@ export function getSessionRuntimeStatus(session: SessionRecord): AgentRuntimeSna
         model: ag.model,
         cli: getCliFamily(ag.model, ag.cli),
         state: live.state,
-        pid: live.proc.pid ?? null,
+        pid: live.proc?.pid ?? live.ptyProc?.pid ?? null,
         cliSessionId: ag.cliSessionId || null,
         detail: live.detail,
         logTail: [...live.logTail],

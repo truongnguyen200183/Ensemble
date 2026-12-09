@@ -30,6 +30,7 @@ import {
   forceKillSessionAgents,
   getCliFamily,
   getSessionRuntimeStatus,
+  markAgentTurnIdle,
   runAgentTurn,
   startSessionAgents,
 } from './runner'
@@ -154,7 +155,10 @@ const server = http.createServer(async (req, res) => {
     if (uploadServeMatch && method === 'GET') {
       const sid = path.basename(decodeURIComponent(uploadServeMatch[1]))
       const fname = path.basename(decodeURIComponent(uploadServeMatch[2]))
-      const filePath = path.join(UPLOADS_DIR, sid, fname)
+      const session = await getSession(sid)
+      const attachPath = session?.workingDirectory ? path.join(session.workingDirectory, '.attachments', fname) : ''
+      const fallbackPath = path.join(UPLOADS_DIR, sid, fname)
+      const filePath = attachPath && fs.existsSync(attachPath) ? attachPath : fallbackPath
       if (!fs.existsSync(filePath)) {
         return json(res, { error: 'File not found' }, 404, origin)
       }
@@ -214,6 +218,7 @@ const server = http.createServer(async (req, res) => {
       }
       await appendFeedMessage(msg)
       emitSyncEvent(session, { event: 'agent_message', data: msg })
+      markAgentTurnIdle(session.id, msg.from)
 
       if (session.status === 'active') {
         const toLower = msg.to.toLowerCase()
@@ -428,9 +433,11 @@ const server = http.createServer(async (req, res) => {
         const baseName = path.basename(rawBase, path.extname(rawBase)) || 'image'
         const safeName = `${Date.now()}-${baseName}.${ext}`
 
-        const sessionUploadDir = path.join(UPLOADS_DIR, path.basename(id))
-        if (!fs.existsSync(sessionUploadDir)) fs.mkdirSync(sessionUploadDir, { recursive: true })
-        const filePath = path.join(sessionUploadDir, safeName)
+        const baseDir = session.workingDirectory && fs.existsSync(session.workingDirectory)
+          ? path.join(session.workingDirectory, '.attachments')
+          : path.join(UPLOADS_DIR, path.basename(id))
+        if (!fs.existsSync(baseDir)) fs.mkdirSync(baseDir, { recursive: true })
+        const filePath = path.join(baseDir, safeName)
         fs.writeFileSync(filePath, Buffer.from(match[2], 'base64'))
 
         const urlPath = `/uploads/${encodeURIComponent(id)}/${encodeURIComponent(safeName)}`

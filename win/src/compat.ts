@@ -624,9 +624,11 @@ export async function handleCompatRoute(
       const baseName = path.basename(rawBase, path.extname(rawBase)) || 'image'
       const safeName = `${Date.now()}-${baseName}.${ext}`
 
-      const sessionUploadDir = path.join(UPLOADS_DIR, path.basename(id))
-      if (!fs.existsSync(sessionUploadDir)) fs.mkdirSync(sessionUploadDir, { recursive: true })
-      const filePath = path.join(sessionUploadDir, safeName)
+      const baseDir = session.workingDirectory && fs.existsSync(session.workingDirectory)
+        ? path.join(session.workingDirectory, '.attachments')
+        : path.join(UPLOADS_DIR, path.basename(id))
+      if (!fs.existsSync(baseDir)) fs.mkdirSync(baseDir, { recursive: true })
+      const filePath = path.join(baseDir, safeName)
       fs.writeFileSync(filePath, Buffer.from(match[2], 'base64'))
 
       const urlPath = `/uploads/${encodeURIComponent(id)}/${encodeURIComponent(safeName)}`
