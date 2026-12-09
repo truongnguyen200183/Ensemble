@@ -93,28 +93,6 @@ if errorlevel 1 (
 
 :done_cli_check
 echo.
-echo [5/5] Kiem tra 'node-pty' - giu agy chay san trong RAM cho toc do cao...
-node -e "require('node-pty')" >nul 2>nul
-if %errorlevel% equ 0 goto :has_pty
-echo     [!] Chua cai 'node-pty' - mac dinh dung che do spawn moi luot.
-choice /C YN /M "Ban co muon cai dat 'node-pty' de giu agy chay san trong RAM khong"
-if errorlevel 2 goto :finish_install
-if errorlevel 1 (
-  echo     Dang cai dat node-pty...
-  call npm install --no-save node-pty
-  if !errorlevel! equ 0 (
-    echo     [OK] Da cai dat node-pty!
-  ) else (
-    echo     [!] Khong the cai node-pty - thieu prebuild hoac C++ Build Tools. Van chay binh thuong o che do mac dinh.
-  )
-)
-goto :finish_install
-
-:has_pty
-echo     [OK] Da co 'node-pty' - bat che do RAM cho agy.
-
-:finish_install
-echo.
 echo ===================================================
 echo   Hoan tat!
 echo   - Chay server + Web UI: npm start

@@ -1,0 +1,22 @@
+{
+  "name": "ensemble-wsl",
+  "version": "1.0.0",
+  "description": "Ensemble Multi-Agent Orchestration — Clean WSL2 Edition (tmux + Web UI + CLI + REST/SSE API)",
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/server.ts",
+    "dev": "tsx watch src/server.ts",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc"
+  },
+  "dependencies": {
+    "mongodb": "^7.1.1",
+    "uuid": "^10.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.17.0",
+    "@types/uuid": "^10.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0"
+  }
+}

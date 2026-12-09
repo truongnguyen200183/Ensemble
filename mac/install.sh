@@ -74,16 +74,6 @@ if [ "$HAS_AGY" -eq 0 ]; then
   fi
 fi
 
-echo "[5/5] Kiểm tra 'node-pty' (giữ agy chạy sẵn trong RAM cho tốc độ cao)..."
-if node -e "require('node-pty')" >/dev/null 2>&1; then
-  echo "     [OK] Đã có 'node-pty' (bật chế độ RAM cho agy)."
-else
-  read -r -p "Chưa có 'node-pty'. Bạn có muốn cài 'node-pty' để giữ agy chạy sẵn trong RAM không? [y/N]: " ans_pty
-  if [[ "${ans_pty:-}" =~ ^[Yy]$ ]]; then
-    npm install --no-save node-pty && echo "     [OK] Đã cài đặt node-pty!" || echo "     [!] Không thể cài node-pty (vẫn chạy bình thường ở chế độ mặc định)."
-  fi
-fi
-
 echo ""
 echo "==================================================="
 echo "  Hoàn tất!"

@@ -1,8 +1,7 @@
 node_modules/
 dist/
+.env
 *.log
-.ensemble-data/
-.aider*
-!.aider.model.settings.yml
-!.aider.model.metadata.json
-
+*.tmp
+.ensemble-mac/
+.DS_Store

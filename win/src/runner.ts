@@ -1,6 +1,5 @@
 import { spawn, execFileSync, type ChildProcess } from 'child_process'
 import fs from 'fs'
-import { createRequire } from 'module'
 import os from 'os'
 import path from 'path'
 import { v4 as uuidv4 } from 'uuid'
@@ -16,24 +15,15 @@ import {
 import { emitSyncEvent } from './sync'
 import type { AgentRunState, AgentRuntimeSnapshot, AgentSpec, SessionRecord } from './types'
 
-const require = createRequire(import.meta.url)
-
-function loadNodePty(): { spawn: (...args: any[]) => any } | null {
-  if (process.env.ENSEMBLE_USE_PTY === '0') return null
-  try {
-    return require('node-pty')
-  } catch {
-    return null
-  }
-}
-
-function stripAnsi(str: string): string {
-  return str.replace(/\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~]|\][^\x07\x1B]*(?:\x07|\x1B\\))/g, '')
+function writeStreamJsonTurn(stdin: NodeJS.WritableStream, family: 'claude' | 'agy', content: string): void {
+  const payload = family === 'agy'
+    ? { event: 'user', message: { role: 'user', content } }
+    : { type: 'user', message: { role: 'user', content } }
+  stdin.write(JSON.stringify(payload) + '\n')
 }
 
 interface LiveProcess {
   proc: ChildProcess | null
-  ptyProc?: any
   persistent: boolean
   busy: boolean
   currentPrompt: string
@@ -121,18 +111,19 @@ function resolveCliArgs(
   }
 
   const args = [
+    '-p=',
+    '--input-format', 'stream-json',
     '--output-format', 'stream-json',
     '--dangerously-skip-permissions',
     '--model', agyModel,
   ]
   if (agyEffort) args.push('--effort', agyEffort)
   if (cliSessionId) args.push('--resume', cliSessionId)
-  args.push('-p', prompt)
 
   return {
     bin: 'agy',
     args,
-    useStdinPrompt: false,
+    useStdinPrompt: true,
     envPatch: { GEMINI_API_KEY: undefined, GOOGLE_API_KEY: undefined },
   }
 }
@@ -281,6 +272,9 @@ export async function runAgentTurn(
 
   const key = runtimeKey(sessionId, agent.name)
   const existing = liveProcesses.get(key)
+  const winPath = buildWinPath()
+  const cliFamily = getCliFamily(agent.model, agent.cli)
+
   if (existing) {
     if (existing.persistent && !existing.busy) {
       existing.busy = true
@@ -291,16 +285,10 @@ export async function runAgentTurn(
       existing.state = 'thinking'
       existing.detail = `Đang xử lý (${agent.model})...`
       existing.updatedAt = new Date().toISOString()
-      updateSnapshot(session, agent, 'thinking', existing.detail, existing.proc?.pid ?? existing.ptyProc?.pid ?? null, [...existing.logTail])
+      updateSnapshot(session, agent, 'thinking', existing.detail, existing.proc?.pid ?? null, [...existing.logTail])
 
-      if (existing.ptyProc) {
-        const tmpFile = path.join(os.tmpdir(), `ensemble-pty-${uuidv4()}.txt`)
-        const replyFile = path.join(os.tmpdir(), `ensemble-reply-${uuidv4()}.md`)
-        const teamSayScript = path.join(BIN_DIR, 'team-say.cjs')
-        fs.writeFileSync(tmpFile, effectivePrompt, 'utf-8')
-        existing.ptyProc.write(`Read and follow "${tmpFile}". Write your Markdown response to "${replyFile}" and send it via: node "${teamSayScript}" ${sessionId} ${agent.name} team --file "${replyFile}"\r`)
-      } else if (existing.proc?.stdin) {
-        existing.proc.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content: effectivePrompt } }) + '\n')
+      if (existing.proc?.stdin) {
+        writeStreamJsonTurn(existing.proc.stdin, cliFamily, effectivePrompt)
       }
       return true
     }
@@ -311,98 +299,8 @@ export async function runAgentTurn(
     return true
   }
 
-  const winPath = buildWinPath()
-  const cliFamily = getCliFamily(agent.model, agent.cli)
-  const ptyMod = cliFamily === 'agy' ? loadNodePty() : null
-
-  if (ptyMod && cliFamily === 'agy') {
-    const { bin, envPatch } = resolveCliArgs(agent.model, effectivePrompt, agent.cliSessionId, agent.cli)
-    const resolved = resolveWindowsExecutable(bin, winPath)
-    const env: Record<string, string> = {}
-    for (const [k, v] of Object.entries(process.env)) {
-      if (v !== undefined) env[k] = v
-    }
-    env.PATH = winPath
-    env.Path = winPath
-    env.ENSEMBLE_WIN_PORT = String(config.port)
-    for (const [k, v] of Object.entries(envPatch)) {
-      if (v === undefined) delete env[k]
-      else env[k] = v
-    }
-
-    const agyArgs = ['--dangerously-skip-permissions', '--model', agent.model || 'gemini-4-hydrogen-medium']
-    if (agent.cliSessionId) agyArgs.push('--resume', agent.cliSessionId)
-
-    const ptyProc = ptyMod.spawn(resolved.file, agyArgs, {
-      name: 'xterm-256color',
-      cols: 120,
-      rows: 40,
-      cwd: session.workingDirectory,
-      env,
-    })
-
-    const live: LiveProcess = {
-      proc: null,
-      ptyProc,
-      persistent: true,
-      busy: true,
-      currentPrompt: prompt,
-      assistantText: '',
-      lastStderr: '',
-      lastStepKey: '',
-      state: 'thinking',
-      detail: `Đang giữ ${bin} trong RAM (${agent.model})...`,
-      logTail: [`[pty] ${bin} (${agent.model}) persistent RAM session`],
-      updatedAt: new Date().toISOString(),
-      queue: [],
-    }
-    liveProcesses.set(key, live)
-    updateSnapshot(session, agent, 'thinking', live.detail, ptyProc.pid ?? null, [...live.logTail])
-
-    let ptyBuf = ''
-    ptyProc.onData((chunk: string) => {
-      ptyBuf += stripAnsi(chunk)
-      const lines = ptyBuf.split(/\r?\n/)
-      ptyBuf = lines.pop() || ''
-      for (const l of lines) {
-        const clean = l.trim()
-        if (!clean) continue
-        live.logTail.push(clean.slice(0, 300))
-        if (live.logTail.length > 20) live.logTail.shift()
-      }
-    })
-
-    ptyProc.onExit(async ({ exitCode }: { exitCode: number }) => {
-      liveProcesses.delete(key)
-      const curSession = await getSession(sessionId)
-      if (curSession) {
-        updateSnapshot(curSession, agent, exitCode === 0 ? 'offline' : 'error', `PTY thoát mã ${exitCode}`, null, [...live.logTail])
-      }
-    })
-
-    // Wait briefly for TUI prompt readiness on initial spawn, then send turn via file + team-say --file
-    const tmpFile = path.join(os.tmpdir(), `ensemble-pty-${uuidv4()}.txt`)
-    const replyFile = path.join(os.tmpdir(), `ensemble-reply-${uuidv4()}.md`)
-    const teamSayScript = path.join(BIN_DIR, 'team-say.cjs')
-    fs.writeFileSync(tmpFile, effectivePrompt, 'utf-8')
-    setTimeout(() => {
-      if (!liveProcesses.has(key)) return
-      ptyProc.write(`Read and follow "${tmpFile}". Write your Markdown response to "${replyFile}" and send it via: node "${teamSayScript}" ${sessionId} ${agent.name} team --file "${replyFile}"\r`)
-    }, 2500)
-
-    return true
-  }
-
-  const { bin, args, useStdinPrompt, envPatch } = resolveCliArgs(agent.model, effectivePrompt, agent.cliSessionId, agent.cli)
+  const { bin, args, envPatch } = resolveCliArgs(agent.model, effectivePrompt, agent.cliSessionId, agent.cli)
   const resolved = resolveWindowsExecutable(bin, winPath)
-
-  let tempPromptFile: string | null = null
-  const finalArgs = [...args]
-  if (!useStdinPrompt && (resolved.useShell || effectivePrompt.length > 28000)) {
-    tempPromptFile = path.join(os.tmpdir(), `ensemble-prompt-${uuidv4()}.txt`)
-    fs.writeFileSync(tempPromptFile, effectivePrompt, 'utf-8')
-    finalArgs[finalArgs.length - 1] = `Read and execute the full instructions in file: ${tempPromptFile}`
-  }
 
   const env: NodeJS.ProcessEnv = {
     ...process.env,
@@ -415,8 +313,8 @@ export async function runAgentTurn(
     else env[k] = v
   }
 
-  const isPersistentClaude = cliFamily === 'claude'
-  const proc = spawn(resolved.file, finalArgs, {
+  const isPersistent = true
+  const proc = spawn(resolved.file, args, {
     cwd: session.workingDirectory,
     env,
     shell: resolved.useShell,
@@ -426,7 +324,7 @@ export async function runAgentTurn(
 
   const live: LiveProcess = {
     proc,
-    persistent: isPersistentClaude,
+    persistent: isPersistent,
     busy: true,
     currentPrompt: prompt,
     assistantText: '',
@@ -450,7 +348,7 @@ export async function runAgentTurn(
     if (live.logTail.length > 20) live.logTail.shift()
   }
 
-  pushLog(`[spawn] ${bin} (${agent.model})${isPersistentClaude ? ' [RAM stream-json]' : ''}${agent.cliSessionId ? ' --resume' : ''}`)
+  pushLog(`[spawn] ${bin} (${agent.model}) [RAM stream-json]${agent.cliSessionId ? ' --resume' : ''}`)
 
   const completePersistentTurn = async () => {
     const curSession = await getSession(sessionId)
@@ -517,9 +415,18 @@ export async function runAgentTurn(
         })
       }
 
-      if (evt.event === 'result' && typeof evt.result?.response === 'string' && evt.result.response) {
-        live.assistantText = evt.result.response
-        pushLog(evt.result.response)
+      if (evt.event === 'result') {
+        if (typeof evt.result?.response === 'string' && evt.result.response) {
+          live.assistantText = evt.result.response
+          pushLog(evt.result.response)
+        }
+        if (evt.result?.status === 'ERROR' && evt.result?.error) {
+          live.lastStderr = String(evt.result.error)
+          pushLog(`[error] ${live.lastStderr}`)
+        }
+        if (live.persistent) {
+          void completePersistentTurn()
+        }
       } else if (evt.event === 'step_update' && evt.step_update) {
         const st = evt.step_update as Record<string, any>
         const stepType = String(st.step_type || st.type || 'step')
@@ -614,9 +521,6 @@ export async function runAgentTurn(
       processStdoutLine(stdoutBuf)
       stdoutBuf = ''
     }
-    if (tempPromptFile) {
-      try { fs.unlinkSync(tempPromptFile) } catch {}
-    }
     const curSession = await getSession(sessionId)
     if (!curSession || curSession.status !== 'active') {
       if (curSession) updateSnapshot(curSession, agent, 'offline', 'Phiên đã kết thúc', null, [...live.logTail])
@@ -710,36 +614,14 @@ export async function runAgentTurn(
   })
 
   if (proc.stdin) {
-    if (isPersistentClaude) {
-      proc.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content: effectivePrompt } }) + '\n')
-    } else {
-      if (useStdinPrompt) {
-        proc.stdin.write(effectivePrompt)
-      }
-      proc.stdin.end()
-    }
+    writeStreamJsonTurn(proc.stdin, cliFamily, effectivePrompt)
   }
 
   return true
 }
 
-export function markAgentTurnIdle(sessionId: string, agentName: string): void {
-  const key = runtimeKey(sessionId, agentName)
-  const live = liveProcesses.get(key)
-  if (!live || !live.ptyProc) return
-  live.busy = false
-  live.state = 'idle'
-  live.detail = 'Sẵn sàng (chờ lệnh)'
-  live.updatedAt = new Date().toISOString()
-  void getSession(sessionId).then(s => {
-    if (!s) return
-    const ag = s.agents.find(a => a.name.toLowerCase() === agentName.toLowerCase())
-    if (ag) updateSnapshot(s, ag, 'idle', live.detail, live.ptyProc?.pid ?? null, [...live.logTail])
-  })
-  if (live.queue.length > 0) {
-    const nextPrompt = live.queue.shift()!
-    void runAgentTurn(sessionId, agentName, nextPrompt)
-  }
+export function markAgentTurnIdle(_sessionId: string, _agentName: string): void {
+  // Turns in persistent stream-json mode complete on the 'result' event.
 }
 
 export function forceKillAgent(sessionId: string, agentName: string): void {
@@ -747,9 +629,6 @@ export function forceKillAgent(sessionId: string, agentName: string): void {
   const live = liveProcesses.get(key)
   if (live) {
     live.queue = []
-    if (live.ptyProc) {
-      try { live.ptyProc.kill() } catch {}
-    }
     if (live.proc) {
       try { live.proc.stdin?.end() } catch {}
       forceKillPidTree(live.proc.pid)
@@ -803,7 +682,7 @@ export function getSessionRuntimeStatus(session: SessionRecord): AgentRuntimeSna
         model: ag.model,
         cli: getCliFamily(ag.model, ag.cli),
         state: live.state,
-        pid: live.proc?.pid ?? live.ptyProc?.pid ?? null,
+        pid: live.proc?.pid ?? null,
         cliSessionId: ag.cliSessionId || null,
         detail: live.detail,
         logTail: [...live.logTail],
