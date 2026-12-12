@@ -250,20 +250,30 @@ export async function runAgentTurn(
   const cliFamily = getCliFamily(agent.model, agent.cli)
 
   if (existing) {
-    if (existing.persistent && !existing.busy) {
-      existing.busy = true
-      existing.currentPrompt = prompt
-      existing.assistantText = ''
-      existing.lastStderr = ''
-      existing.lastStepKey = ''
-      existing.state = 'thinking'
-      existing.detail = `Đang xử lý (${agent.model})...`
-      existing.updatedAt = new Date().toISOString()
-      updateSnapshot(session, agent, 'thinking', existing.detail, existing.proc?.pid ?? null, [...existing.logTail])
-
-      if (existing.proc?.stdin) {
-        writeStreamJsonTurn(existing.proc.stdin, cliFamily, effectivePrompt)
+    if (prompt.trim() === '/compact' && existing.busy) {
+      if (!existing.queue.some(q => q.trim() === '/compact')) {
+        existing.queue.push(prompt)
       }
+      return true
+    }
+    if (existing.persistent && existing.proc?.stdin && !existing.proc.stdin.destroyed) {
+      if (!existing.busy) {
+        existing.busy = true
+        existing.currentPrompt = prompt
+        existing.assistantText = ''
+        existing.lastStderr = ''
+        existing.lastStepKey = ''
+        existing.state = 'thinking'
+        existing.detail = `Đang xử lý (${agent.model})...`
+        existing.updatedAt = new Date().toISOString()
+        updateSnapshot(session, agent, 'thinking', existing.detail, existing.proc?.pid ?? null, [...existing.logTail])
+      } else {
+        existing.logTail.push(`[steer] Đã gửi nhắc nhở trực tiếp vào luồng đang chạy`)
+        if (existing.logTail.length > 20) existing.logTail.shift()
+        existing.updatedAt = new Date().toISOString()
+        updateSnapshot(session, agent, existing.state, existing.detail, existing.proc?.pid ?? null, [...existing.logTail])
+      }
+      writeStreamJsonTurn(existing.proc.stdin, cliFamily, effectivePrompt)
       return true
     }
     if (prompt.trim() === '/compact' && existing.queue.some(q => q.trim() === '/compact')) {
