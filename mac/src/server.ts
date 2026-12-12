@@ -90,6 +90,7 @@ function isAuthorized(req: http.IncomingMessage, pathname: string): boolean {
   if (
     pathname === '/' ||
     pathname === '/api/health' ||
+    pathname === '/api/v1/health' ||
     pathname === '/api/internal/say' ||
     pathname.startsWith('/uploads/')
   ) {

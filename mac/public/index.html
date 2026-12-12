@@ -173,7 +173,7 @@
     }
   </style>
 </head>
-<body class="bg-[#0b0f19] text-slate-100 flex flex-col h-screen overflow-hidden font-sans antialiased relative">
+<body class="bg-[#0b0f19] text-slate-100 flex flex-col h-[100dvh] overflow-hidden font-sans antialiased relative">
 
   <!-- TOP NAVBAR -->
   <header class="bg-[#111827] border-b border-slate-800 px-4 py-2.5 flex items-center justify-between shadow-md z-30 shrink-0">
@@ -364,6 +364,28 @@
         class="hidden md:flex p-1.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-rose-950 text-slate-300 hover:text-rose-300 transition text-xs cursor-pointer items-center justify-center"
       >
         <span>🚪</span>
+      </button>
+
+      <!-- Scroll to Bottom Button (Desktop & Mobile) -->
+      <button
+        id="headerScrollBottomBtn"
+        type="button"
+        onclick="scrollToBottom()"
+        title="Cuộn xuống cuối khung chat"
+        class="p-1.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-blue-300 transition text-xs cursor-pointer flex items-center justify-center"
+      >
+        <span>⬇️</span>
+      </button>
+
+      <!-- Toggle Footer Input Button (Desktop & Mobile) -->
+      <button
+        id="toggleFooterBtn"
+        type="button"
+        onclick="toggleChatFooter()"
+        title="Ẩn / Hiện khung nhập tin nhắn"
+        class="p-1.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-blue-300 transition text-xs cursor-pointer flex items-center justify-center"
+      >
+        <span id="toggleFooterIcon">⌨️</span>
       </button>
 
       <!-- Mobile Menu Trigger -->
@@ -644,79 +666,10 @@
   <div class="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden w-full relative">
     
     <!-- COL-3: LIVE AGENT STATUS (w-full md:w-80 lg:w-3/12 shrink-0) -->
-    <aside id="agentStatusSidebar" class="w-full md:w-80 lg:w-3/12 shrink-0 bg-[#0c121e] border-r border-slate-800/90 flex flex-col h-full overflow-hidden z-10 transition-all duration-200">
-      <!-- Header -->
-      <div class="p-2.5 sm:p-3 bg-[#0f172a] border-b border-slate-800 flex items-center justify-between shrink-0">
-        <div class="flex items-center space-x-2">
-          <span class="text-base">🤖</span>
-          <div>
-            <h2 class="text-xs font-bold text-slate-200 uppercase tracking-wider flex items-center space-x-1.5">
-              <span>Trạng thái Agent</span>
-              <span id="agentCountBadge" class="bg-blue-900/60 text-blue-300 text-[10px] px-1.5 py-0.2 rounded border border-blue-700/50 font-mono">0</span>
-            </h2>
-            <p id="agentStatusLastUpdated" class="text-[10px] text-slate-400">Đang đồng bộ...</p>
-          </div>
-        </div>
-
-        <!-- Interval & Refresh Controls -->
-        <div class="flex items-center space-x-1.5">
-          <div class="relative flex items-center bg-slate-900 rounded-lg border border-slate-700 px-1.5 py-0.5 shadow-inner" title="Định kỳ làm mới trạng thái">
-            <span class="text-[11px] mr-1 select-none">⏱️</span>
-            <select 
-              id="agentStatusIntervalSelect" 
-              onchange="onAgentStatusIntervalChange(this.value)" 
-              class="bg-[#0f172a] text-slate-100 text-[11px] font-semibold focus:outline-none cursor-pointer py-0.5 pr-1 rounded"
-              style="background-color: #0f172a; color: #f8fafc;"
-            >
-              <option value="2000" style="background-color: #0f172a; color: #f8fafc;">2s</option>
-              <option value="5000" selected style="background-color: #0f172a; color: #f8fafc;">5s (Chuẩn)</option>
-              <option value="10000" style="background-color: #0f172a; color: #f8fafc;">10s</option>
-              <option value="30000" style="background-color: #0f172a; color: #f8fafc;">30s</option>
-              <option value="0" style="background-color: #0f172a; color: #fda4af;">Tắt (Dừng)</option>
-            </select>
-          </div>
-          <button 
-            id="refreshAgentStatusBtn" 
-            type="button" 
-            onclick="fetchAgentLiveStatus(true)" 
-            title="Làm mới trạng thái ngay bây giờ"
-            class="p-1 hover:bg-slate-700 text-slate-300 hover:text-blue-300 rounded border border-slate-700 transition cursor-pointer"
-          >
-            <span class="text-xs">🔄</span>
-          </button>
-          <button 
-            id="closeAgentSidebarBtn" 
-            type="button" 
-            onclick="toggleAgentStatusSidebar(true)" 
-            title="Đóng panel trạng thái (Alt+S)"
-            class="p-1 hover:bg-slate-700 text-slate-400 hover:text-slate-200 rounded border border-slate-700 transition cursor-pointer ml-0.5"
-          >
-            <span class="text-xs">◀</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- Quick Summary Stats Bar -->
-      <div class="px-3 py-1 bg-[#0a0f18] border-b border-slate-800/60 flex items-center justify-between text-[11px] text-slate-400 shrink-0">
-        <div class="flex items-center space-x-3">
-          <span class="flex items-center space-x-1">
-            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-            <span id="activeAgentCount">0 Trực tuyến</span>
-          </span>
-          <span class="flex items-center space-x-1">
-            <span class="w-2 h-2 rounded-full bg-purple-500"></span>
-            <span id="busyAgentCount">0 Bận</span>
-          </span>
-        </div>
-        <button 
-          id="toggleAllPaneDetailsBtn" 
-          type="button" 
-          onclick="toggleAllAgentDetails()" 
-          class="text-[10px] text-slate-400 hover:text-blue-300 transition underline cursor-pointer"
-        >
-          Hiện/ẩn log
-        </button>
-      </div>
+    <aside id="agentStatusSidebar" class="w-full md:w-80 lg:w-3/12 shrink-0 bg-[#0c121e] border-b md:border-b-0 md:border-r border-slate-800/90 flex flex-col max-h-44 md:max-h-none md:h-full overflow-hidden z-10 transition-all duration-200">
+      <span id="agentCountBadge" class="hidden">0</span>
+      <span id="activeAgentCount" class="hidden">0 Trực tuyến</span>
+      <span id="busyAgentCount" class="hidden">0 Bận</span>
 
       <!-- Scrollable Agent Cards List -->
       <div id="agentStatusCardsContainer" class="flex-1 overflow-y-auto p-2.5 space-y-2.5">
@@ -725,7 +678,7 @@
     </aside>
 
     <!-- COL-9: FULL CHAT FEED & FULL WIDTH INPUT BAR (flex-1) -->
-    <section class="flex-1 flex flex-col h-full min-w-0 bg-[#0b0f19] relative overflow-hidden">
+    <section class="flex-1 min-h-0 flex flex-col md:h-full min-w-0 bg-[#0b0f19] relative overflow-hidden">
       <!-- CHAT CONTAINER -->
       <main id="chatFeed" class="flex-1 overflow-y-auto p-4 space-y-4">
         <!-- Initial empty placeholder -->
@@ -737,20 +690,20 @@
         </div>
       </main>
 
-      <!-- FLOATING SCROLL TO BOTTOM BUTTON (Sticky scroll / New messages indicator) -->
+      <!-- FLOATING SCROLL TO BOTTOM BUTTON (Compact icon only) -->
       <button 
         id="scrollToBottomBtn" 
         type="button" 
         onclick="scrollToBottom()" 
-        class="hidden absolute bottom-24 right-6 z-30 bg-blue-600/90 hover:bg-blue-500 active:scale-95 text-white font-medium px-4 py-2 rounded-full shadow-2xl border border-blue-400/50 backdrop-blur text-xs flex items-center space-x-2 cursor-pointer transition-all duration-200 animate-bounce"
-        title="Bấm để cuộn xuống tin nhắn mới nhất"
+        class="hidden absolute bottom-32 right-4 z-30 bg-blue-600/90 hover:bg-blue-500 active:scale-95 text-white w-8 h-8 rounded-full shadow-2xl border border-blue-400/50 backdrop-blur text-xs flex items-center justify-center cursor-pointer transition-all duration-200"
+        title="Cuộn xuống cuối"
       >
-        <span class="text-sm">⬇️</span>
-        <span id="unreadNoticeText" class="font-semibold tracking-wide">Tin nhắn mới</span>
+        <span class="text-sm leading-none">⬇️</span>
+        <span id="unreadNoticeText" class="hidden"></span>
       </button>
 
       <!-- BOTTOM INPUT BAR & IMAGE PREVIEW (FULL WIDTH COL-9) -->
-      <footer class="bg-[#111827] border-t border-slate-800 p-3 shrink-0 shadow-lg z-20 w-full">
+      <footer id="chatFooter" class="bg-[#111827] border-t border-slate-800 p-2.5 sm:p-3 shrink-0 shadow-lg z-20 w-full">
         <div class="w-full flex flex-col space-y-2">
 
           <!-- Replying Quote Bar (Trích dẫn tin nhắn) -->
@@ -958,6 +911,61 @@
             <span>Nhiệm vụ cần thực hiện:</span>
           </div>
           <div id="manageAgentsTaskDesc" class="text-xs text-slate-200 font-medium whitespace-pre-wrap leading-relaxed"></div>
+        </div>
+
+        <!-- Polling Settings & Quick Actions inside Manage Agents Modal -->
+        <div class="p-2.5 bg-slate-800/40 border border-slate-700/80 rounded-xl flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center space-x-2">
+            <span class="text-[11px] font-semibold text-slate-300">Thiết lập trạng thái:</span>
+            <span id="agentStatusLastUpdated" class="text-[10px] text-slate-400">Đang đồng bộ...</span>
+          </div>
+          <div class="flex items-center space-x-1.5">
+            <div class="relative flex items-center bg-slate-900 rounded-lg border border-slate-700 px-1.5 py-0.5 shadow-inner" title="Định kỳ làm mới trạng thái">
+              <span class="text-[11px] mr-1 select-none">⏱️</span>
+              <select 
+                id="agentStatusIntervalSelect" 
+                onchange="onAgentStatusIntervalChange(this.value)" 
+                class="bg-[#0f172a] text-slate-100 text-[11px] font-semibold focus:outline-none cursor-pointer py-0.5 pr-1 rounded"
+                style="background-color: #0f172a; color: #f8fafc;"
+              >
+                <option value="2000" style="background-color: #0f172a; color: #f8fafc;">2s</option>
+                <option value="5000" selected style="background-color: #0f172a; color: #f8fafc;">5s (Chuẩn)</option>
+                <option value="10000" style="background-color: #0f172a; color: #f8fafc;">10s</option>
+                <option value="30000" style="background-color: #0f172a; color: #f8fafc;">30s</option>
+                <option value="0" style="background-color: #0f172a; color: #fda4af;">Tắt (Dừng)</option>
+              </select>
+            </div>
+            <button 
+              id="refreshAgentStatusBtn" 
+              type="button" 
+              onclick="fetchAgentLiveStatus(true)" 
+              title="Làm mới trạng thái ngay bây giờ"
+              class="px-2 py-1 hover:bg-slate-700 text-slate-300 hover:text-blue-300 rounded border border-slate-700 transition cursor-pointer flex items-center space-x-1 text-[11px]"
+            >
+              <span>🔄</span>
+              <span>Làm mới</span>
+            </button>
+            <button 
+              id="toggleAllPaneDetailsBtn" 
+              type="button" 
+              onclick="toggleAllAgentDetails()" 
+              title="Hiện hoặc ẩn log của tất cả Agent"
+              class="px-2 py-1 hover:bg-slate-700 text-slate-300 hover:text-blue-300 rounded border border-slate-700 transition cursor-pointer flex items-center space-x-1 text-[11px]"
+            >
+              <span>📜</span>
+              <span>Hiện/ẩn log</span>
+            </button>
+            <button 
+              id="closeAgentSidebarBtn" 
+              type="button" 
+              onclick="toggleAgentStatusSidebar()" 
+              title="Ẩn / Hiện panel trạng thái (Alt+S)"
+              class="px-2 py-1 hover:bg-slate-700 text-slate-300 hover:text-slate-100 rounded border border-slate-700 transition cursor-pointer flex items-center space-x-1 text-[11px]"
+            >
+              <span>◀</span>
+              <span>Ẩn/Hiện panel</span>
+            </button>
+          </div>
         </div>
 
         <div class="flex items-center justify-between">
@@ -1577,21 +1585,29 @@
                 </span>
                 <span class="text-[9px] text-slate-500 font-mono">${agent.alive ? '● Kết nối' : '○ Ngoại tuyến'}</span>
               </div>
-              <pre class="p-2 bg-black/90 rounded border border-slate-800/80 font-mono text-[9px] text-slate-300 overflow-x-auto whitespace-pre-wrap leading-tight max-h-36 select-text">${agent.paneTail ? escapeHtml(agent.paneTail) : '<span class="text-slate-500 italic">[Chưa có log terminal hoặc agent đang ngoại tuyến]</span>'}</pre>
+              <pre class="agent-log-pre p-2 bg-black/90 rounded border border-slate-800/80 font-mono text-[9px] text-slate-300 overflow-x-auto overflow-y-auto whitespace-pre-wrap leading-tight max-h-36 select-text">${agent.paneTail ? escapeHtml(agent.paneTail) : '<span class="text-slate-500 italic">[Chưa có log terminal hoặc agent đang ngoại tuyến]</span>'}</pre>
             </div>
           </div>
         `
       })
 
       container.innerHTML = html
+      const scrollAgentLogs = () => {
+        container.querySelectorAll('.agent-log-pre').forEach(pre => {
+          pre.scrollTop = pre.scrollHeight
+        })
+      }
+      scrollAgentLogs()
+      requestAnimationFrame(scrollAgentLogs)
     }
 
     // Scroll helpers for Smart Auto-scroll (Sticky scroll UX)
     function showScrollToBottomBtn(count) {
       const btn = document.getElementById('scrollToBottomBtn')
-      const countText = document.getElementById('unreadNoticeText')
-      if (btn && countText) {
-        countText.textContent = count > 1 ? `${count} tin nhắn mới` : 'Có tin nhắn mới'
+      if (btn) {
+        btn.title = count > 0 ? `${count} tin nhắn mới — Bấm để cuộn xuống cuối` : 'Cuộn xuống cuối'
+        if (count > 0) btn.classList.add('animate-bounce')
+        else btn.classList.remove('animate-bounce')
         btn.classList.remove('hidden')
       }
     }
@@ -2780,6 +2796,7 @@
           // Smart auto-scroll: chỉ cuộn xuống khi user đang ở cuối feed
           if (isInitialLoad || (autoScroll && wasNearBottom && !isUserScrolledUp)) {
             feed.scrollTop = feed.scrollHeight
+            requestAnimationFrame(() => { feed.scrollTop = feed.scrollHeight })
             unreadCount = 0
             hideScrollToBottomBtn()
           } else {
@@ -3068,6 +3085,7 @@
         hideScrollToBottomBtn()
       } else {
         isUserScrolledUp = true
+        showScrollToBottomBtn(unreadCount)
       }
     }, { passive: true })
 
@@ -4962,8 +4980,9 @@
       // Poll current team feed every 1.5 seconds
       setInterval(fetchMessages, 1500)
 
-      // Initialize agent status sidebar state (collapsed/expanded)
+      // Initialize agent status sidebar & footer input state
       applyAgentSidebarState()
+      applyChatFooterState()
 
       // Poll agent live status (Default 5s, configurable by user)
       initAgentStatusPolling()
@@ -5352,6 +5371,27 @@
         const search = document.getElementById('mobileSessionSearchInput')
         renderMobileSessionList(search ? search.value : '')
       }
+    }
+
+    function toggleChatFooter(forceState) {
+      const footer = document.getElementById('chatFooter')
+      const headerBtn = document.getElementById('toggleFooterBtn')
+      if (!footer) return
+      const shouldHide = typeof forceState === 'boolean' ? forceState : !footer.classList.contains('hidden')
+      footer.classList.toggle('hidden', shouldHide)
+      if (headerBtn) {
+        headerBtn.classList.toggle('text-blue-300', !shouldHide)
+        headerBtn.classList.toggle('text-slate-500', shouldHide)
+      }
+      try { localStorage.setItem('ensemble_footer_hidden', shouldHide ? '1' : '0') } catch {}
+    }
+
+    function applyChatFooterState() {
+      try {
+        if (localStorage.getItem('ensemble_footer_hidden') === '1') {
+          toggleChatFooter(true)
+        }
+      } catch {}
     }
 
     function openMobileMenu() {

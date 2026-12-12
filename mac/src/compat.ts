@@ -180,11 +180,11 @@ export async function handleCompatRoute(
   // Folder Picker: GET /api/fs/list?path=...
   if (pathname === '/api/fs/list' && method === 'GET') {
     const homeDir = os.homedir()
-    const requested = (url.searchParams.get('path') || '').trim() || homeDir
-    const targetPath = path.resolve(requested)
+    const defaultDir = fs.existsSync(path.join(homeDir, 'Projects')) ? path.join(homeDir, 'Projects') : homeDir
+    const requested = (url.searchParams.get('path') || '').trim() || defaultDir
+    let targetPath = path.resolve(requested)
     if (!fs.existsSync(targetPath)) {
-      json(res, { error: `Thư mục không tồn tại: ${targetPath}` }, 404, origin)
-      return true
+      targetPath = path.resolve(defaultDir)
     }
     try {
       const entries = fs.readdirSync(targetPath, { withFileTypes: true })
