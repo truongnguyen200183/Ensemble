@@ -24,6 +24,7 @@ import {
   forceKillSessionAgents,
   getCliFamily,
   getSessionRuntimeStatus,
+  interruptAndRunAgentTurn,
   runAgentTurn,
   startSessionAgents,
 } from './runner'
@@ -365,7 +366,7 @@ export async function handleCompatRoute(
       return true
     }
     if (method === 'POST') {
-      const body = await readJsonBody<{ content?: string; to?: string; from?: string }>(req)
+      const body = await readJsonBody<{ content?: string; to?: string; from?: string; interrupt?: boolean }>(req)
       const content = (body.content || '').trim()
       if (!content) {
         json(res, { error: 'content is required' }, 400, origin)
@@ -390,7 +391,11 @@ export async function handleCompatRoute(
           ? session.agents
           : session.agents.filter(a => a.name.toLowerCase() === toLower)
         for (const t of targets) {
-          await runAgentTurn(id, t.name, `[User instruction]: ${content}`)
+          if (body.interrupt) {
+            await interruptAndRunAgentTurn(id, t.name, `[User instruction]: ${content}`)
+          } else {
+            await runAgentTurn(id, t.name, `[User instruction]: ${content}`)
+          }
         }
       }
       json(res, { success: true, message: msg }, 200, origin)

@@ -30,6 +30,7 @@ import {
   forceKillSessionAgents,
   getCliFamily,
   getSessionRuntimeStatus,
+  interruptAndRunAgentTurn,
   markAgentTurnIdle,
   runAgentTurn,
   startSessionAgents,
@@ -445,7 +446,7 @@ const server = http.createServer(async (req, res) => {
       }
 
       if (action === 'messages' && method === 'POST') {
-        const body = await readJsonBody<{ content?: string; to?: string; attachments?: string[]; attachmentUrls?: string[] }>(req)
+        const body = await readJsonBody<{ content?: string; to?: string; attachments?: string[]; attachmentUrls?: string[]; interrupt?: boolean }>(req)
         const content = (body.content || '').trim()
         const attachments = Array.isArray(body.attachments) ? body.attachments.filter(Boolean) : []
         const attachmentUrls = Array.isArray(body.attachmentUrls) ? body.attachmentUrls.filter(Boolean) : []
@@ -476,7 +477,12 @@ const server = http.createServer(async (req, res) => {
             ? `\n[Attached image file(s) on Windows - read them directly]: ${attachments.join(', ')}`
             : ''
           for (const t of targets) {
-            await runAgentTurn(id, t.name, `[User instruction]: ${msg.content}${attachNote}`)
+            const turnPrompt = `[User instruction]: ${msg.content}${attachNote}`
+            if (body.interrupt) {
+              await interruptAndRunAgentTurn(id, t.name, turnPrompt)
+            } else {
+              await runAgentTurn(id, t.name, turnPrompt)
+            }
           }
         }
         return json(res, { success: true, message: msg }, 200, origin)

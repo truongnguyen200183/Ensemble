@@ -771,15 +771,27 @@
               style="min-height: 44px; height: 44px;"
             ></textarea>
 
-            <!-- Hàng 2 phải (mobile) / Phải (desktop): Send Button -->
-            <button 
-              id="sendBtn" 
-              class="order-3 shrink-0 bg-blue-600 hover:bg-blue-500 text-white font-medium text-sm px-4 py-2 rounded-lg flex items-center space-x-1.5 transition shadow-sm active:scale-95 md:self-end"
-              style="height: 44px;"
-            >
-              <span>Gửi</span>
-              <span>🚀</span>
-            </button>
+            <!-- Hàng 2 phải (mobile) / Phải (desktop): Interrupt & Send + Send Button -->
+            <div class="order-3 shrink-0 flex items-center space-x-1.5 md:self-end">
+              <button 
+                id="sendInterruptBtn" 
+                type="button"
+                onclick="sendMessage(true)"
+                title="Ngắt lượt đang chạy & gửi ngay (giữ ngữ cảnh)"
+                class="bg-amber-600/90 hover:bg-amber-500 text-white font-medium text-sm px-3 py-2 rounded-lg flex items-center justify-center transition shadow-sm active:scale-95 cursor-pointer"
+                style="height: 44px;"
+              >
+                <span>⚡</span>
+              </button>
+              <button 
+                id="sendBtn" 
+                class="bg-blue-600 hover:bg-blue-500 text-white font-medium text-sm px-4 py-2 rounded-lg flex items-center space-x-1.5 transition shadow-sm active:scale-95 cursor-pointer"
+                style="height: 44px;"
+              >
+                <span>Gửi</span>
+                <span>🚀</span>
+              </button>
+            </div>
           </div>
 
           <!-- Quick Hint -->
@@ -2837,7 +2849,7 @@
     }
 
     // Send Message (Supports Text + Multiple Images)
-    async function sendMessage() {
+    async function sendMessage(interrupt = false) {
       const input = document.getElementById('msgInput')
       const targetSelect = document.getElementById('msgTarget')
       const textContent = input.value.trim()
@@ -2931,7 +2943,8 @@
           body: JSON.stringify({
             from: 'user',
             to: targetSelect.value || 'team',
-            content: finalContent
+            content: finalContent,
+            interrupt: Boolean(interrupt)
           })
         })
 

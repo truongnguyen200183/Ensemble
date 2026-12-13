@@ -654,6 +654,12 @@ export function forceKillSessionAgents(session: SessionRecord): void {
   }
 }
 
+export async function interruptAndRunAgentTurn(sessionId: string, agentName: string, prompt: string): Promise<boolean> {
+  forceKillAgent(sessionId, agentName)
+  await new Promise(resolve => setTimeout(resolve, 150))
+  return runAgentTurn(sessionId, agentName, prompt)
+}
+
 export async function startSessionAgents(session: SessionRecord): Promise<void> {
   await Promise.all(
     session.agents.map(ag => runAgentTurn(session.id, ag.name, buildInitialPrompt(session, ag))),
